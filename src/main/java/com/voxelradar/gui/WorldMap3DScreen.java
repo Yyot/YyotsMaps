@@ -97,7 +97,7 @@ public class WorldMap3DScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
 
-        String dim = mc.level.dimension().location().toString();
+        String dim = mc.level.dimension().identifier().toString();
         float rad = (float) Math.toRadians(rotationDeg);
         float cos = Mth.cos(rad);
         float sin = Mth.sin(rad);
@@ -156,7 +156,7 @@ public class WorldMap3DScreen extends Screen {
             double dz = wp.getZ() - cameraZ;
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
-            int relY = Mth.clamp(wp.getY() - 64, -30, 80);
+            int relY = Math.clamp(wp.getY() - 64, -30, 80);
 
             int sx = centerX + Math.round((rx - rz) * zoom);
             int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
