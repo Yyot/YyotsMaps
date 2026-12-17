@@ -2,6 +2,7 @@ package com.voxelradar.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.voxelradar.map.WorldExplorerMeshCache;
+import com.voxelradar.map.PreviewGenerationEngine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.client.renderer.texture.TextureProvider;
@@ -22,10 +23,17 @@ public final class WorldExplorerMeshTextureCache {
     private static final int SIZE = 256;
     private static final int MAX_TEXTURES = 96;
     private static final Map<String, Entry> TEXTURES = new LinkedHashMap<>(128, 0.75f, true);
+    private static long generation;
 
     private record Entry(long revision, int rotationBucket, int lod, Identifier id) {}
     private WorldExplorerMeshTextureCache() {}
 
+    /**
+     * Returns the stable texture identifier immediately and rasterizes its CPU
+     * pixels on the bounded preview pool. Texture registration/upload is
+     * marshalled back to the client thread; the first frame may show the
+     * missing-texture placeholder until the upload completes.
+     */
     public static synchronized Identifier getTexture(WorldExplorerMeshCache.SectionKey key, long revision,
                                                        WorldExplorerMeshCache.Mesh mesh, float rotationDeg) {
         int rotation = Math.floorMod(Math.round(rotationDeg), 360);
@@ -34,11 +42,19 @@ public final class WorldExplorerMeshTextureCache {
         if (old != null && old.revision == revision && old.rotationBucket == rotation && old.lod == mesh.lod()) return old.id;
         Minecraft client = Minecraft.getInstance();
         if (old != null) client.getTextureManager().release(old.id);
-        int[] pixels = rasterize(mesh, rotation);
         Identifier id = Identifier.fromNamespaceAndPath("voxelradar3d",
                 "explorer_sections/" + sanitize(cacheKey) + "_" + revision + "_" + rotation + "_" + mesh.lod());
-        client.getTextureManager().registerProvider(id, new ImageProvider(pixels));
-        TEXTURES.put(cacheKey, new Entry(revision, rotation, mesh.lod(), id));
+        Entry entry = new Entry(revision, rotation, mesh.lod(), id);
+        TEXTURES.put(cacheKey, entry);
+        long requestedGeneration = generation;
+        try {
+            PreviewGenerationEngine.submit(() -> rasterize(mesh, rotation))
+                    .whenComplete((pixels, error) -> client.execute(() -> registerIfCurrent(
+                            cacheKey, entry, requestedGeneration, pixels, error)));
+        } catch (java.util.concurrent.RejectedExecutionException overloaded) {
+            TEXTURES.remove(cacheKey);
+            return null;
+        }
         while (TEXTURES.size() > MAX_TEXTURES) {
             String oldest = TEXTURES.keySet().iterator().next();
             Entry removed = TEXTURES.remove(oldest);
@@ -47,7 +63,18 @@ public final class WorldExplorerMeshTextureCache {
         return id;
     }
 
+    private static synchronized void registerIfCurrent(String cacheKey, Entry entry, long requestedGeneration,
+                                                        int[] pixels, Throwable error) {
+        if (requestedGeneration != generation || TEXTURES.get(cacheKey) != entry) return;
+        if (error != null || pixels == null) {
+            TEXTURES.remove(cacheKey);
+            return;
+        }
+        Minecraft.getInstance().getTextureManager().registerProvider(entry.id, new ImageProvider(pixels));
+    }
+
     public static synchronized void releaseAll() {
+        generation++;
         Minecraft client = Minecraft.getInstance();
         for (Entry entry : TEXTURES.values()) client.getTextureManager().release(entry.id);
         TEXTURES.clear();
