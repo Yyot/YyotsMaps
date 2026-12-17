@@ -43,3 +43,8 @@ Open the full-screen map with `M`, then select **Find**. Choose a structure or b
 ## Mapping modes and current scope
 
 VoxelRadar keeps a local explored-terrain cache from chunks available to the client, so it can map multiplayer worlds without knowing their seed. The cache is populated as chunks are loaded around the player and persists locally per server/world and dimension. This does not reveal chunks a multiplayer server has never sent to the client. The cache now stores biome identifiers as well as surface color/height, supports a biome-color overlay and an adjustable height slice, and can export/import `.vrmap` snapshots. Exported maps are written to `voxelradar-exports` in the Minecraft game directory; Import Latest reads the newest `.vrmap` in that folder into the currently selected dimension. Singleplayer slime prediction is a separate seed-based layer. Full seed-generated terrain/biome/structure prediction and local Anvil-region import for previously generated but unvisited chunks remain future work—not features claimed as complete.
+
+
+### Manual seed fallback
+
+When VoxelRadar cannot read a seed automatically (such as on a multiplayer server), clicking the Slime overlay creates `config/voxelradar3d/manual-seed.txt` and copies its path to the clipboard. Put the numeric world seed in that file and save it. Automatic integrated-server seed detection takes precedence over the manual value.
