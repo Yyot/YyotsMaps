@@ -18,9 +18,16 @@ public final class SeedWorldInfo {
         Path file = manualSeedFile();
         try {
             if (!Files.exists(file)) return OptionalLong.empty();
-            String value = Files.readString(file).trim();
-            if (value.isEmpty() || value.startsWith("#")) return OptionalLong.empty();
-            return OptionalLong.of(Long.parseLong(value));
+            for (String line : Files.readAllLines(file)) {
+                String value = line.trim();
+                if (value.isEmpty() || value.startsWith("#")) continue;
+                try {
+                    return OptionalLong.of(Long.parseLong(value));
+                } catch (NumberFormatException ignored) {
+                    return OptionalLong.empty();
+                }
+            }
+            return OptionalLong.empty();
         } catch (IOException | NumberFormatException ignored) {
             return OptionalLong.empty();
         }
