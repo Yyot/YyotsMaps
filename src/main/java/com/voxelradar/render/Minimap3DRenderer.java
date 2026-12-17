@@ -21,7 +21,7 @@ import java.util.List;
 /** Top-down minimap with stable roof-triggered cave slices and height-aware radar. */
 public class Minimap3DRenderer {
     private static final int PADDING = 12;
-    private static final int[] RADII = {16, 24, 32, 40};
+    private static final int[] RADII = {8, 12, 16, 24, 32, 40};
     private final WorldCacheManager cacheManager;
     private final WaypointManager waypointManager;
     private int zoomIndex = 1;
@@ -154,6 +154,12 @@ public class Minimap3DRenderer {
         int blockRadius = effectiveBlockRadius();
         float pixelsPerBlock = (float) (mapSize - 8) / (blockRadius * 2 + 1);
 
+        // Build a tiny neighborhood lookup once, then apply directional relief shading.
+        // This makes slopes, ridges, cliffs and ravines readable without extra world reads.
+        java.util.Map<Integer, RenderColumn> heightLookup = new java.util.HashMap<>(columns.size() * 2);
+        for (RenderColumn col : columns) {
+            heightLookup.put((col.dx << 8) ^ (col.dz & 0xFF), col);
+        }
         for (RenderColumn col : columns) {
             float rx = MinimapSettings.northLocked ? col.dx : col.dx * cos + col.dz * sin;
             float rz = MinimapSettings.northLocked ? -col.dz : col.dx * sin - col.dz * cos;
@@ -161,8 +167,21 @@ public class Minimap3DRenderer {
             int y = centerY + Math.round(rz * pixelsPerBlock);
             int cell = Math.max(1, (int) Math.ceil(pixelsPerBlock));
             if (!insideMap(x, y, centerX, centerY, radiusPx)) continue;
+
+            int west = neighborHeight(heightLookup, col.dx - 1, col.dz, col.dy);
+            int east = neighborHeight(heightLookup, col.dx + 1, col.dz, col.dy);
+            int north = neighborHeight(heightLookup, col.dx, col.dz - 1, col.dy);
+            int south = neighborHeight(heightLookup, col.dx, col.dz + 1, col.dy);
+            float relief = 1.0f + (west - east) * 0.035f + (north - south) * 0.035f;
+            relief = Mth.clamp(relief, 0.68f, 1.32f);
+            int shaded = shade(col.color, relief);
+
+            // Subtle elevation bands add readable contour detail on broad, flat slopes.
+            if (Math.floorMod(col.dy + player.getBlockY(), 8) == 0) {
+                shaded = shade(shaded, 0.91f);
+            }
             graphics.fill(x - cell / 2, y - cell / 2, x - cell / 2 + cell,
-                    y - cell / 2 + cell, col.color);
+                    y - cell / 2 + cell, shaded);
         }
 
         for (RadarBlip blip : radar) {
@@ -218,6 +237,11 @@ public class Minimap3DRenderer {
         String mode = activeCaveMode ? "CAVE" : "SURFACE";
         graphics.centeredText(mc.font, mode + "  •  " + (blockRadius * 2 + 1) + " blocks",
                 centerX, boxY + mapSize + 16, activeCaveMode ? 0xFFC99AE8 : 0xFF9AA5B4);
+    }
+
+    private int neighborHeight(java.util.Map<Integer, RenderColumn> lookup, int dx, int dz, int fallback) {
+        RenderColumn neighbor = lookup.get((dx << 8) ^ (dz & 0xFF));
+        return neighbor == null ? fallback : neighbor.dy;
     }
 
     private boolean insideMap(int x, int y, int centerX, int centerY, int radius) {
