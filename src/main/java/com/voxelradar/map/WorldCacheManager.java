@@ -172,21 +172,18 @@ public class WorldCacheManager {
     public synchronized int importLocalAnvilSave(String dimensionKey, Path regionDirectory) throws IOException {
         int minY = "minecraft:overworld".equals(dimensionKey) ? -64 : 0;
         int heightmapBits = "minecraft:the_nether".equals(dimensionKey) ? 8 : 9;
-        var columns = AnvilRegionReader.readRegionDirectory(regionDirectory, minY, heightmapBits);
         Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
-        int imported = 0;
-        for (AnvilRegionReader.SurfaceColumn column : columns) {
+        long imported = AnvilRegionReader.forEachRegionColumn(regionDirectory, minY, heightmapBits, column -> {
             String biome = column.biome() == null ? "unknown" : column.biome();
             int rgb = approximateBiomeColor(biome);
             target.put(packXZ(column.x(), column.z()),
                     new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
-            imported++;
-        }
+        });
         if (imported > 0) {
             dirty = true;
             saveAll();
         }
-        return imported;
+        return (int) Math.min(Integer.MAX_VALUE, imported);
     }
 
     private static int approximateBiomeColor(String biome) {
