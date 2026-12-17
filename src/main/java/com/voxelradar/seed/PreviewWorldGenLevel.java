@@ -9,11 +9,10 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.WorldBorder;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -81,7 +80,7 @@ public final class PreviewWorldGenLevel implements InvocationHandler {
     }
 
     private ProtoChunk chunkAt(int x, int z) {
-        return chunks.get(net.minecraft.world.level.ChunkPos.asLong(Math.floorDiv(x, 16), Math.floorDiv(z, 16)));
+        return chunks.get(net.minecraft.world.level.ChunkPos.pack(Math.floorDiv(x, 16), Math.floorDiv(z, 16)));
     }
 
     private BlockState block(BlockPos pos) {
