@@ -1,6 +1,7 @@
 package com.voxelradar.gui;
 
 import com.voxelradar.map.CachedColumn;
+import com.voxelradar.map.MapRegionTextureCache;
 import com.voxelradar.gui.MinimapSettingsScreen;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.seed.SeedWorldInfo;
@@ -393,7 +394,7 @@ public class WorldMap3DScreen extends Screen {
         if (mc.level == null || mc.player == null) return;
 
         String dim = selectedDimension;
-        float rad = (float) Math.toRadians(rotationDeg);
+        float rad = flatTopDown ? 0.0f : (float) Math.toRadians(rotationDeg);
         float cos = Mth.cos(rad);
         float sin = Mth.sin(rad);
 
@@ -408,16 +409,44 @@ public class WorldMap3DScreen extends Screen {
         int maxWorldX = (int) Math.ceil(cameraX + viewRadiusBlocks);
         int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
-        for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ)) {
-            double dx = col.worldX() - cameraX;
-            double dz = col.worldZ() - cameraZ;
-
-            float rx = (float) (dx * cos - dz * sin);
-            float rz = (float) (dx * sin + dz * cos);
-            visibleTiles.add(new MapTile(rx, rz, col));
+        if (!flatTopDown) {
+            for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ)) {
+                double dx = col.worldX() - cameraX;
+                double dz = col.worldZ() - cameraZ;
+                float rx = (float) (dx * cos - dz * sin);
+                float rz = (float) (dx * sin + dz * cos);
+                visibleTiles.add(new MapTile(rx, rz, col));
+            }
+            visibleTiles.sort(Comparator.comparingDouble(t -> (t.rx + t.rz)));
+        } else {
+            int minRx = Math.floorDiv(minWorldX, 256), maxRx = Math.floorDiv(maxWorldX, 256);
+            int minRz = Math.floorDiv(minWorldZ, 256), maxRz = Math.floorDiv(maxWorldZ, 256);
+            for (int rx = minRx; rx <= maxRx; rx++) {
+                for (int rz = minRz; rz <= maxRz; rz++) {
+                    var columns = cacheManager.getRegionColumns(dim, rx, rz);
+                    if (columns.isEmpty()) continue;
+                    long revision = cacheManager.getRegionRevision(dim, rx, rz);
+                    var texture = MapRegionTextureCache.getTexture(dim, rx, rz, revision, showBiomeOverlay, columns);
+                    int x0 = centerX + Math.round((rx * 256.0 - cameraX) * zoom);
+                    int y0 = centerY + Math.round((rz * 256.0 - cameraZ) * zoom);
+                    int x1 = x0 + Math.round(256 * zoom);
+                    int y1 = y0 + Math.round(256 * zoom);
+                    int clipX0 = Math.max(190, x0), clipY0 = Math.max(34, y0);
+                    int clipX1 = Math.min(this.width, x1), clipY1 = Math.min(this.height - 22, y1);
+                    if (clipX0 >= clipX1 || clipY0 >= clipY1) continue;
+                    float u0 = (clipX0 - x0) / (float) (x1 - x0);
+                    float u1 = (clipX1 - x0) / (float) (x1 - x0);
+                    float v0 = (clipY0 - y0) / (float) (y1 - y0);
+                    float v1 = (clipY1 - y0) / (float) (y1 - y0);
+                    graphics.blit(texture, clipX0, clipY0, clipX1, clipY1, u0, u1, v0, v1);
+                }
+            }
+            hoveredWorldX = (int) Math.floor(cameraX + (graphics.mouseX() - centerX) / zoom);
+            hoveredWorldZ = (int) Math.floor(cameraZ + (graphics.mouseY() - centerY) / zoom);
+            CachedColumn hovered = cacheManager.getColumn(dim, hoveredWorldX, hoveredWorldZ);
+            hoveredWorldY = hovered == null ? 64 : hovered.y();
+            hoveredBiome = hovered == null ? "unknown" : hovered.biome();
         }
-
-        visibleTiles.sort(Comparator.comparingDouble(t -> (t.rx + t.rz)));
 
         int blockHalf = Math.max(1, Math.round(zoom * 0.65f));
         double closestMouseDist = Double.MAX_VALUE;
