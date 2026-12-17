@@ -447,7 +447,7 @@ public class WorldMap3DScreen extends Screen {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] 5x5 slime clusters are Overworld-only."));
                 return;
             }
-            OptionalLong seed = SeedWorldInfo.getWorldSeed();
+            OptionalLong seed = SeedWorldInfo.getPreviewSeed();
             if (seed.isEmpty()) {
                 try {
                     var seedFile = SeedWorldInfo.ensureManualSeedFile();
@@ -598,7 +598,7 @@ public class WorldMap3DScreen extends Screen {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
                 return;
             }
-            OptionalLong seed = SeedWorldInfo.getWorldSeed();
+            OptionalLong seed = SeedWorldInfo.getPreviewSeed();
             if (seed.isEmpty()) {
                 try {
                     var seedFile = SeedWorldInfo.ensureManualSeedFile();
