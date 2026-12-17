@@ -24,6 +24,7 @@ public class WorldCacheManager {
 
     private final Map<String, Map<Long, CachedColumn>> dimensionCaches = new ConcurrentHashMap<>();
     private final Set<String> dirtyRegions = ConcurrentHashMap.newKeySet();
+    private final Map<String, Map<Long, Map<Long, CachedColumn>>> regionIndex = new ConcurrentHashMap<>();
     private final ExecutorService saveExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "VoxelRadar-MapCache-Saver");
         thread.setDaemon(true);
@@ -72,6 +73,7 @@ public class WorldCacheManager {
         saveAll();
         this.currentWorldId = worldId;
         this.dimensionCaches.clear();
+        this.regionIndex.clear();
         this.dirtyRegions.clear();
     }
 
@@ -112,8 +114,27 @@ public class WorldCacheManager {
                     }
                 }
             }
+            indexDimension(key, loaded);
             return loaded;
         });
+    }
+
+    private void indexDimension(String dimension, Map<Long, CachedColumn> columns) {
+        Map<Long, Map<Long, CachedColumn>> regions = regionIndex.computeIfAbsent(dimension, ignored -> new ConcurrentHashMap<>());
+        for (CachedColumn column : columns.values()) {
+            long regionKey = packXZ(regionCoordinate(column.worldX()), regionCoordinate(column.worldZ()));
+            regions.computeIfAbsent(regionKey, ignored -> new ConcurrentHashMap<>())
+                    .put(packXZ(column.worldX(), column.worldZ()), column);
+        }
+    }
+
+    private void putColumn(String dimension, Map<Long, CachedColumn> columns, CachedColumn column) {
+        long columnKey = packXZ(column.worldX(), column.worldZ());
+        columns.put(columnKey, column);
+        long regionKey = packXZ(regionCoordinate(column.worldX()), regionCoordinate(column.worldZ()));
+        regionIndex.computeIfAbsent(dimension, ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(regionKey, ignored -> new ConcurrentHashMap<>())
+                .put(columnKey, column);
     }
 
     private static void readRegionFile(Path file, Map<Long, CachedColumn> target) throws IOException {
@@ -148,8 +169,11 @@ public class WorldCacheManager {
         String biome = level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
         CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, caveSlice, biome);
         if (!caveSlice) {
-            CachedColumn prev = map.put(key, col);
-            if (!col.equals(prev)) markDirty(dimKey, worldX, worldZ);
+            CachedColumn prev = map.get(key);
+            if (!col.equals(prev)) {
+                putColumn(dimKey, map, col);
+                markDirty(dimKey, worldX, worldZ);
+            }
         }
         return col;
     }
@@ -177,19 +201,17 @@ public class WorldCacheManager {
 
     /** Retrieves only nearby region buckets rather than scanning every cached column in the world. */
     public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ, int maxX, int maxZ) {
-        Map<Long, CachedColumn> map = getDimensionMap(dimensionKey);
+        getDimensionMap(dimensionKey);
+        Map<Long, Map<Long, CachedColumn>> regions = regionIndex.getOrDefault(dimensionKey, Map.of());
         List<CachedColumn> result = new ArrayList<>();
         int minRegionX = regionCoordinate(minX), maxRegionX = regionCoordinate(maxX);
         int minRegionZ = regionCoordinate(minZ), maxRegionZ = regionCoordinate(maxZ);
         for (int rx = minRegionX; rx <= maxRegionX; rx++) {
             for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
-                int regionMinX = rx * REGION_BLOCKS, regionMinZ = rz * REGION_BLOCKS;
-                int regionMaxX = regionMinX + REGION_BLOCKS - 1, regionMaxZ = regionMinZ + REGION_BLOCKS - 1;
-                for (CachedColumn column : map.values()) {
-                    if (column.worldX() >= regionMinX && column.worldX() <= regionMaxX
-                            && column.worldZ() >= regionMinZ && column.worldZ() <= regionMaxZ
-                            && column.worldX() >= minX && column.worldX() <= maxX
-                            && column.worldZ() >= minZ && column.worldZ() <= maxZ) result.add(column);
+                Map<Long, CachedColumn> bucket = regions.get(packXZ(rx, rz));
+                if (bucket == null) continue;
+                for (CachedColumn column : bucket.values()) {
+                    if (column.worldX() >= minX && column.worldX() <= maxX && column.worldZ() >= minZ && column.worldZ() <= maxZ) result.add(column);
                 }
             }
         }
@@ -274,7 +296,7 @@ public class WorldCacheManager {
                 int x=in.readInt(), z=in.readInt(), y=in.readInt(), rgb=in.readInt();
                 boolean cave=in.readBoolean();
                 String biome=modern ? in.readUTF() : "unknown";
-                target.put(packXZ(x,z), new CachedColumn(x,z,y,rgb,cave,biome));
+                putColumn(dimensionKey, target, new CachedColumn(x,z,y,rgb,cave,biome));
                 markDirty(dimensionKey, x, z);
                 imported++;
             }
@@ -290,7 +312,7 @@ public class WorldCacheManager {
         long imported = AnvilRegionReader.forEachRegionColumn(regionDirectory, minY, heightmapBits, column -> {
             String biome = column.biome() == null ? "unknown" : column.biome();
             int rgb = approximateBiomeColor(biome);
-            target.put(packXZ(column.x(), column.z()),
+            putColumn(dimensionKey, target,
                     new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
             markDirty(dimensionKey, column.x(), column.z());
         });
