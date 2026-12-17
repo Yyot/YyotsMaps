@@ -91,7 +91,7 @@ public class Minimap3DRenderer {
                 CachedColumn col = cacheManager.sampleAndCacheColumn(level, worldX, worldZ, py, activeCaveMode);
                 if (col == null) continue;
 
-                int dy = Mth.clamp(col.y() - py, -16, 20);
+                int dy = Math.clamp(col.y() - py, -16, 20);
                 int topColor = applyShade(col.rgb(), activeCaveMode ? 0.92f : 1.06f);
                 int leftColor = applyShade(col.rgb(), 0.78f);
                 int rightColor = applyShade(col.rgb(), 0.58f);
@@ -181,7 +181,7 @@ public class Minimap3DRenderer {
 
         // Render Waypoint Pins & Edge Pointers
         if (mc.level != null) {
-            String dim = mc.level.dimension().location().toString();
+            String dim = mc.level.dimension().identifier().toString();
             for (Waypoint wp : waypointManager.getWaypointsForDimension(dim)) {
                 if (!wp.isEnabled()) continue;
                 double dx = wp.getX() - player.getX();
@@ -193,8 +193,8 @@ public class Minimap3DRenderer {
                 int wy = centerY + Math.round(((rx + rz) * 0.5f) * scale);
 
                 // Clamp waypoint icon to minimap border if far away (like Xaero's)
-                int clampedX = Mth.clamp(wx, boxX + 5, boxX + MAP_SIZE - 5);
-                int clampedY = Mth.clamp(wy, boxY + 5, boxY + MAP_SIZE - 5);
+                int clampedX = Math.clamp(wx, boxX + 5, boxX + MAP_SIZE - 5);
+                int clampedY = Math.clamp(wy, boxY + 5, boxY + MAP_SIZE - 5);
 
                 graphics.fill(clampedX - 3, clampedY - 3, clampedX + 3, clampedY + 3, 0xFF000000);
                 graphics.fill(clampedX - 2, clampedY - 2, clampedX + 2, clampedY + 2, wp.getColor());
@@ -208,8 +208,8 @@ public class Minimap3DRenderer {
         // North indicator badge
         float nRx = 0 * cos - (-18) * sin;
         float nRz = 0 * sin + (-18) * cos;
-        int nx = Mth.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + MAP_SIZE - 6);
-        int ny = Mth.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + MAP_SIZE - 6);
+        int nx = Math.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + MAP_SIZE - 6);
+        int ny = Math.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + MAP_SIZE - 6);
         graphics.centeredText(mc.font, "N", nx, ny - 4, 0xFFFF5555);
 
         // Coordinates & Biome Footer
@@ -221,9 +221,9 @@ public class Minimap3DRenderer {
     }
 
     private int applyShade(int rgb, float factor) {
-        int r = Mth.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
-        int g = Mth.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
-        int b = Mth.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
+        int r = Math.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
+        int g = Math.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
+        int b = Math.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 }
