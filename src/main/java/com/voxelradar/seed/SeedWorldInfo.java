@@ -44,6 +44,14 @@ public final class SeedWorldInfo {
         return file;
     }
 
+    public static Path slimeCatalogFile(long seed) {
+        Path seedFile = manualSeedFile();
+        String identity = seedFile.getFileName().toString().replaceFirst("\\.txt$", "");
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("config")
+                .resolve("voxelradar3d").resolve("slime-results")
+                .resolve(identity + "_" + Long.toUnsignedString(seed) + ".csv");
+    }
+
     public static Path manualSeedFile() {
         Minecraft client = Minecraft.getInstance();
         String identity = "local_world";
