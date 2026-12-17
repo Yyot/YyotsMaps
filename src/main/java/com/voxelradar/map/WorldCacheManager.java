@@ -33,6 +33,18 @@ public class WorldCacheManager {
     });
     private volatile String currentWorldId = "default";
 
+    public WorldCacheManager() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            saveAll();
+            saveExecutor.shutdown();
+            try {
+                saveExecutor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, "VoxelRadar-MapCache-Shutdown"));
+    }
+
     public String resolveWorldIdentifier(Minecraft client) {
         if (client.getSingleplayerServer() != null) {
             return "sp_" + sanitize(client.getSingleplayerServer().getWorldData().getLevelName());
