@@ -397,9 +397,9 @@ public class WorldMap3DScreen extends Screen {
                 btn.setMessage(Component.literal(showLiveBlocks ? "Live Blocks: ON" : "Live Blocks: OFF"));
                 detailSnapshot = null;
             }).bounds(12, 208, 166, 20).build());
-            this.addRenderableWidget(Button.builder(Component.literal("Spawners: ON"), btn -> {
+            this.addRenderableWidget(Button.builder(Component.literal("POIs: ON"), btn -> {
                 showSpawnerMarkers = !showSpawnerMarkers;
-                btn.setMessage(Component.literal(showSpawnerMarkers ? "Spawners: ON" : "Spawners: OFF"));
+                btn.setMessage(Component.literal(showSpawnerMarkers ? "Spawners: ON" : "POIs: OFF"));
                 detailSnapshot = null;
             }).bounds(12, 232, 166, 20).build());
             this.addRenderableWidget(Button.builder(Component.literal("Detail Depth: 64"), btn -> {
@@ -592,15 +592,19 @@ public class WorldMap3DScreen extends Screen {
                         int sy = centerY + Math.round(((rx + rz) * 0.5f
                                 - Math.clamp(spawner.y() - 64, -96, 160) * 0.55f) * zoom);
                         int marker = Math.max(4, Math.round(zoom * 0.45f));
+                        int poiColor = spawner.blockId().endsWith(":spawner") || spawner.blockId().endsWith(":trial_spawner")
+                                ? 0xFFFF55D8
+                                : spawner.blockId().contains("portal") || spawner.blockId().endsWith(":end_gateway")
+                                ? 0xFFB66BFF : 0xFFFFC857;
                         graphics.fill(sx - marker - 1, sy - marker - 1, sx + marker + 1, sy + marker + 1, 0xFF14091F);
-                        graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, 0xFFFF55D8);
-                        graphics.fill(sx - 1, sy - marker - 2, sx + 1, sy + marker + 2, 0xFFFFD6F5);
+                        graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, poiColor);
+                        graphics.fill(sx - 1, sy - marker - 2, sx + 1, sy + marker + 2, 0xFFFFFFFF);
                         double distance = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
                         if (distance < Math.pow(marker + 3, 2)) {
                             hoveredWorldX = spawner.x();
                             hoveredWorldY = spawner.y();
                             hoveredWorldZ = spawner.z();
-                            hoveredBlockId = "minecraft:spawner";
+                            hoveredBlockId = spawner.blockId();
                         }
                     }
                 }
