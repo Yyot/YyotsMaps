@@ -83,8 +83,8 @@ public class WorldMap3DScreen extends Screen {
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
             mc.setScreenAndShow(new WaypointManagerScreen(waypointManager, this));
-        }).bounds(12, 12, 105, 20).build())
-        };
+        }).bounds(12, 40, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Center Player"), btn -> {
@@ -92,8 +92,8 @@ public class WorldMap3DScreen extends Screen {
                 this.cameraX = mc.player.getX();
                 this.cameraZ = mc.player.getZ();
             }
-        }).bounds(122, 12, 100, 20).build())
-        };
+        }).bounds(12, 64, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("TP Here (T)"), btn -> {
@@ -105,8 +105,8 @@ public class WorldMap3DScreen extends Screen {
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
                 this.onClose();
             }
-        }).bounds(227, 12, 95, 20).build())
-        };
+        }).bounds(12, 88, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("+ Waypoint Here"), btn -> {
@@ -118,28 +118,28 @@ public class WorldMap3DScreen extends Screen {
                         WaypointManager.pickColor(idx), dim, true
                 ));
             }
-        }).bounds(327, 12, 115, 20).build())
-        };
+        }).bounds(12, 112, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Find"), btn ->
                 mc.setScreenAndShow(new ExplorerToolsScreen(this)))
-                .bounds(447, 12, 64, 20).build())
-        };
+                .bounds(12, 136, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Pins: ON"), btn -> {
             showWaypoints = !showWaypoints;
             btn.setMessage(Component.literal(showWaypoints ? "Pins: ON" : "Pins: OFF"));
-        }).bounds(516, 12, 78, 20).build())
-        };
+        }).bounds(12, 160, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Copy Coords"), btn -> {
             mc.keyboardHandler.setClipboard(hoveredWorldX + " " + (hoveredWorldY + 1) + " " + hoveredWorldZ);
             if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Cursor coordinates copied"));
-        }).bounds(599, 12, 100, 20).build())
-        };
+        }).bounds(12, 184, 166, 20).build());
+        }
 
         if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Dimension: " + dimensionLabel(selectedDimension)), btn -> {
@@ -147,36 +147,36 @@ public class WorldMap3DScreen extends Screen {
             selectedDimension = DIMENSIONS[dimensionIndex];
             btn.setMessage(Component.literal("Dimension: " + dimensionLabel(selectedDimension)));
             showSlimeChunks = false;
-        }).bounds(705, 36, 120, 20).build())
-        };
+        }).bounds(12, 208, 166, 20).build());
+        }
 
         if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Biomes: OFF"), btn -> {
             showBiomeOverlay = !showBiomeOverlay;
             btn.setMessage(Component.literal(showBiomeOverlay ? "Biomes: ON" : "Biomes: OFF"));
-        }).bounds(12, 38, 92, 20).build())
-        };
+        }).bounds(12, 40, 166, 20).build());
+        }
 
         if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Height: OFF"), btn -> {
             heightSliceEnabled = !heightSliceEnabled;
             if (mc.player != null) heightSliceY = mc.player.getBlockY();
             btn.setMessage(Component.literal(heightSliceEnabled ? "Height: " + heightSliceY : "Height: OFF"));
-        }).bounds(109, 38, 110, 20).build())
-        };
+        }).bounds(12, 64, 166, 20).build());
+        }
 
         if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Y -16"), btn -> {
             heightSliceY -= 16;
             heightSliceEnabled = true;
-        }).bounds(224, 38, 55, 20).build())
-        };
+        }).bounds(12, 88, 166, 20).build());
+        }
         if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Y +16"), btn -> {
             heightSliceY += 16;
             heightSliceEnabled = true;
-        }).bounds(282, 38, 55, 20).build())
-        };
+        }).bounds(12, 112, 166, 20).build());
+        }
 
         if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Export Map"), btn -> {
@@ -186,8 +186,8 @@ public class WorldMap3DScreen extends Screen {
             } catch (Exception ex) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Export failed: " + ex.getMessage()));
             }
-        }).bounds(342, 38, 92, 20).build())
-        };
+        }).bounds(12, 40, 166, 20).build());
+        }
 
         if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Import Latest"), btn -> {
@@ -197,8 +197,8 @@ public class WorldMap3DScreen extends Screen {
             } catch (Exception ex) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Import failed: " + ex.getMessage()));
             }
-        }).bounds(439, 38, 105, 20).build())
-        };
+        }).bounds(12, 64, 166, 20).build());
+        }
 
         if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Import Local Save"), btn -> {
@@ -228,8 +228,8 @@ public class WorldMap3DScreen extends Screen {
                                     + " surface columns from local region files. Biome colors are approximate."));
                         }
                     }));
-        }).bounds(550, 38, 145, 20).build())
-        };
+        }).bounds(12, 88, 166, 20).build());
+        }
 
         if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
@@ -265,71 +265,10 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Best 5x5 pattern: " + best.slimeCount()
                     + "/25 slime chunks | center " + best.centerBlockX() + ", " + best.centerBlockZ()
                     + " | " + pattern));
-        }).bounds(705, 60, 145, 20).build())
-        };
+        }).bounds(12, 112, 166, 20).build());
+        }
 
         if (activeTab == 2) {
-        this.addRenderableWidget(Button.builder(Component.literal("Seed Structures"), btn -> {
-            var server = mc.getSingleplayerServer();
-            if (server == null || mc.player == null) {
-                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native structure prediction requires the matching singleplayer world."));
-                return;
-            }
-            int originX = mc.player.getBlockX();
-            int originY = mc.player.getBlockY();
-            int originZ = mc.player.getBlockZ();
-            String targetDimension = selectedDimension;
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Searching native structure placements..."));
-            server.execute(() -> {
-                int found = 0;
-                try {
-                    Object dimensionKey = switch (targetDimension) {
-                        case "minecraft:the_nether" -> Level.NETHER;
-                        case "minecraft:the_end" -> Level.END;
-                        default -> Level.OVERWORLD;
-                    };
-                    Object level = server.getClass().getMethod("getLevel", net.minecraft.resources.ResourceKey.class)
-                            .invoke(server, dimensionKey);
-                    Class<?> tagClass = Class.forName("net.minecraft.tags.StructureTags");
-                    var locate = level.getClass().getMethod("findNearestMapStructure",
-                            net.minecraft.tags.TagKey.class, BlockPos.class, int.class, boolean.class);
-                    String[][] tags = {
-                            {"VILLAGE", "Village"}, {"MINESHAFT", "Mineshaft"},
-                            {"SHIPWRECK", "Shipwreck"}, {"RUINED_PORTAL", "Ruined Portal"},
-                            {"OCEAN_RUIN", "Ocean Ruin"}, {"ABANDONED_CAMP", "Abandoned Camp"},
-                            {"ON_WOODLAND_MANSION_MAPS", "Woodland Mansion"},
-                            {"ON_OCEAN_MONUMENT_MAPS", "Ocean Monument"},
-                            {"ON_TREASURE_MAPS", "Buried Treasure"},
-                            {"ON_TRIAL_CHAMBERS_MAPS", "Trial Chambers"},
-                            {"ON_ANCIENT_CITY_MAPS", "Ancient City"},
-                            {"ON_MINESHAFT_MAPS", "Mineshaft"}
-                    };
-                    for (String[] entry : tags) {
-                        try {
-                            Object tag = tagClass.getField(entry[0]).get(null);
-                            Object result = locate.invoke(level, tag, new BlockPos(originX, originY, originZ), 1000, false);
-                            if (result instanceof BlockPos pos) {
-                                int index = waypointManager.getWaypointsForDimension(targetDimension).size() + 1;
-                                waypointManager.addWaypoint(new Waypoint(entry[1], pos.getX(), pos.getY(), pos.getZ(),
-                                        WaypointManager.pickColor(index), targetDimension, true, "Seed Structures"));
-                                found++;
-                            }
-                        } catch (NoSuchFieldException ignored) {
-                            // A tag not present in this game version is simply skipped.
-                        }
-                    }
-                    int total = found;
-                    mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added " + total
-                                + " predicted structure locations as map pins."));
-                    });
-                } catch (Exception ex) {
-                    mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Structure prediction failed: " + ex.getMessage()));
-                    });
-                }
-            });
-        }).bounds(12, 40, 166, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) {
@@ -372,19 +311,16 @@ public class WorldMap3DScreen extends Screen {
                     });
                 }
             });
-        }).bounds(705, 84, 145, 20).build())
-        };
+        }).bounds(12, 136, 166, 20).build());
+        }
         if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("View: 3D"), btn -> {
             flatTopDown = !flatTopDown;
             btn.setMessage(Component.literal(flatTopDown ? "View: Flat" : "View: 3D"));
-        }).bounds(12, 62, 90, 20).build())
-        };
+        }).bounds(12, 136, 166, 20).build());
+        }
 
         if (activeTab == 1) {
-        this.addRenderableWidget(Button.builder(Component.literal("Minimap Settings"), btn ->
-                mc.setScreenAndShow(new MinimapSettingsScreen(this)))
-                .bounds(12, 184, 166, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
@@ -405,15 +341,19 @@ public class WorldMap3DScreen extends Screen {
             activeSlimeSeed = seed.getAsLong();
             showSlimeChunks = !showSlimeChunks;
             btn.setMessage(Component.literal(showSlimeChunks ? "Slime: ON" : "Slime: OFF"));
-        }).bounds(705, 12, 90, 20).build())
-        };
+        }).bounds(12, 160, 166, 20).build());
+        if (activeTab == 1) {
+            this.addRenderableWidget(Button.builder(Component.literal("Minimap Settings"), btn ->
+                    mc.setScreenAndShow(new MinimapSettingsScreen(this)))
+                    .bounds(12, 184, 166, 20).build());
+        }
+
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
-        graphics.fill(0, 0, 190, this.height - 22, 0xF0141922);
-        graphics.fill(0, 0, 190, 34, 0xFF202A38);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
@@ -501,8 +441,8 @@ public class WorldMap3DScreen extends Screen {
                         double dz = blockZ - cameraZ;
                         float rx = (float) (dx * cos - dz * sin);
                         float rz = (float) (dx * sin + dz * cos);
-                        int sx = flatTopDown ? centerX + Math.round(rx * zoom) : centerX + Math.round((rx - rz) * zoom);
-                        int sy = flatTopDown ? centerY + Math.round(rz * zoom) : centerY + Math.round((rx + rz) * 0.5f * zoom);
+                        int sx = centerX + Math.round((rx - rz) * zoom);
+                        int sy = centerY + Math.round((rx + rz) * 0.5f * zoom);
                         int marker = Math.max(3, Math.round(5 * zoom / 3.0f));
                         graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, 0xAA35E66B);
                         graphics.fill(sx - marker + 1, sy - marker + 1, sx + marker - 1, sy + marker - 1, 0x6635E66B);
@@ -520,9 +460,8 @@ public class WorldMap3DScreen extends Screen {
             float rz = (float) (dx * sin + dz * cos);
             int relY = Math.clamp(wp.getY() - 64, -30, 80);
 
-            int sx = flatTopDown ? centerX + Math.round(rx * zoom) : centerX + Math.round((rx - rz) * zoom);
-            int sy = flatTopDown ? centerY + Math.round(rz * zoom)
-                    : centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
+            int sx = centerX + Math.round((rx - rz) * zoom);
+            int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
 
             graphics.fill(sx - 4, sy - 4, sx + 4, sy + 4, 0xFF000000);
             graphics.fill(sx - 3, sy - 3, sx + 3, sy + 3, wp.getColor());
@@ -536,9 +475,8 @@ public class WorldMap3DScreen extends Screen {
             float prx = (float) (pdx * cos - pdz * sin);
             float prz = (float) (pdx * sin + pdz * cos);
             int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
-            int psx = flatTopDown ? centerX + Math.round(prx * zoom) : centerX + Math.round((prx - prz) * zoom);
-            int psy = flatTopDown ? centerY + Math.round(prz * zoom)
-                    : centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
+            int psx = centerX + Math.round((prx - prz) * zoom);
+            int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
             graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
         }
 
@@ -562,15 +500,10 @@ public class WorldMap3DScreen extends Screen {
             float rad = (float) Math.toRadians(-rotationDeg);
             float cos = Mth.cos(rad);
             float sin = Mth.sin(rad);
-            if (flatTopDown) {
-                cameraX -= (dragX / zoom) * cos - (dragY / zoom) * sin;
-                cameraZ -= (dragX / zoom) * sin + (dragY / zoom) * cos;
-            } else {
-                double isoDx = (dragX / zoom) * 0.5 + (dragY / zoom);
-                double isoDz = -(dragX / zoom) * 0.5 + (dragY / zoom);
-                cameraX -= (isoDx * cos - isoDz * sin);
-                cameraZ -= (isoDx * sin + isoDz * cos);
-            }
+            double isoDx = (dragX / zoom) * 0.5 + (dragY / zoom);
+            double isoDz = -(dragX / zoom) * 0.5 + (dragY / zoom);
+            cameraX -= (isoDx * cos - isoDz * sin);
+            cameraZ -= (isoDx * sin + isoDz * cos);
             return true;
         } else if (event.button() == 1) {
             rotationDeg = (rotationDeg + (float) dragX * 0.6f) % 360.0f;
