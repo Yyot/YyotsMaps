@@ -4,6 +4,7 @@ import com.voxelradar.map.CachedColumn;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.seed.SeedWorldInfo;
 import com.voxelradar.seed.SlimeChunkFinder;
+import com.voxelradar.seed.SlimeClusterFinder;
 import com.voxelradar.waypoint.Waypoint;
 import com.voxelradar.waypoint.WaypointManager;
 import net.minecraft.client.Minecraft;
@@ -152,6 +153,41 @@ public class WorldMap3DScreen extends Screen {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Import failed: " + ex.getMessage()));
             }
         }).bounds(439, 38, 105, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
+            if (!"minecraft:overworld".equals(selectedDimension) || mc.player == null) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] 5x5 slime clusters are Overworld-only."));
+                return;
+            }
+            OptionalLong seed = SeedWorldInfo.getWorldSeed();
+            if (seed.isEmpty()) {
+                try {
+                    var seedFile = SeedWorldInfo.ensureManualSeedFile();
+                    mc.keyboardHandler.setClipboard(seedFile.toAbsolutePath().toString());
+                    mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Add the numeric seed to config/voxelradar3d/manual-seed.txt, then retry."));
+                } catch (Exception ex) {
+                    mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Could not create manual seed file."));
+                }
+                return;
+            }
+            int chunkX = Math.floorDiv(mc.player.getBlockX(), 16);
+            int chunkZ = Math.floorDiv(mc.player.getBlockZ(), 16);
+            List<SlimeClusterFinder.Cluster> clusters =
+                    SlimeClusterFinder.findPatterns(seed.getAsLong(), chunkX, chunkZ, 48, 5);
+            if (clusters.isEmpty()) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No slime chunks found in the search window."));
+                return;
+            }
+            SlimeClusterFinder.Cluster best = clusters.get(0);
+            StringBuilder pattern = new StringBuilder();
+            for (int z = 0; z < 5; z++) {
+                if (z > 0) pattern.append("/");
+                for (int x = 0; x < 5; x++) pattern.append(best.isSlimeAt(x, z) ? "#" : ".");
+            }
+            mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Best 5x5 pattern: " + best.slimeCount()
+                    + "/25 slime chunks | center " + best.centerBlockX() + ", " + best.centerBlockZ()
+                    + " | " + pattern));
+        }).bounds(550, 38, 145, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
