@@ -433,11 +433,25 @@ public class WorldMap3DScreen extends Screen {
 
     private static int biomeColor(String biome) {
         if (biome == null || biome.equals("unknown")) return 0xFF777777;
-        int hash = biome.hashCode();
-        int r = 72 + ((hash >>> 16) & 0x7F);
-        int g = 72 + ((hash >>> 8) & 0x7F);
-        int b = 72 + (hash & 0x7F);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        String id = biome.toLowerCase(java.util.Locale.ROOT);
+        if (id.contains("ocean") || id.contains("river")) return 0xFF397CA8;
+        if (id.contains("desert")) return 0xFFD5B66B;
+        if (id.contains("badlands")) return 0xFFB96D43;
+        if (id.contains("snow") || id.contains("frozen") || id.contains("ice")) return 0xFFB9D9E8;
+        if (id.contains("cherry")) return 0xFFDB9DB7;
+        if (id.contains("pale_garden")) return 0xFF9DA99B;
+        if (id.contains("mushroom")) return 0xFF9C76A8;
+        if (id.contains("jungle") || id.contains("bamboo")) return 0xFF397B43;
+        if (id.contains("swamp") || id.contains("mangrove")) return 0xFF526D43;
+        if (id.contains("taiga") || id.contains("grove")) return 0xFF547D68;
+        if (id.contains("forest")) return 0xFF4F8B4D;
+        if (id.contains("savanna")) return 0xFFB6A052;
+        if (id.contains("nether") || id.contains("crimson") || id.contains("warped")) return 0xFF92534C;
+        if (id.contains("end")) return 0xFFB3A96A;
+        if (id.contains("mountain") || id.contains("peak") || id.contains("windswept")) return 0xFF858F8A;
+        if (id.contains("plains") || id.contains("meadow")) return 0xFF8EAE63;
+        if (id.contains("beach")) return 0xFFC6B77D;
+        return 0xFF7D9B68;
     }
 
     private static String dimensionLabel(String dimension) {
