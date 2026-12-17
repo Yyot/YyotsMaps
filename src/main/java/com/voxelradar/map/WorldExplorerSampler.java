@@ -75,7 +75,7 @@ public final class WorldExplorerSampler {
                         pos.set(x, y, z);
                         BlockState state = level.getBlockState(pos);
                         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-                        if (id.endsWith(":spawner")) {
+                        if (isPointOfInterest(id)) {
                             spawners.add(new Spawner(x, y, z, id));
                             break;
                         }
@@ -87,6 +87,13 @@ public final class WorldExplorerSampler {
         columns.sort(Comparator.comparingInt((BlockColumn c) -> c.x() + c.z())
                 .thenComparingInt(BlockColumn::y));
         return new Snapshot(columns, spawners, loaded, missing, floorBound(minY, scanTop, safeDepth), scanTop);
+    }
+
+    private static boolean isPointOfInterest(String id) {
+        return id.endsWith(":spawner") || id.endsWith(":trial_spawner") || id.endsWith(":vault")
+                || id.endsWith(":chest") || id.endsWith(":trapped_chest") || id.endsWith(":ender_chest")
+                || id.endsWith(":barrel") || id.endsWith(":beacon") || id.contains("portal")
+                || id.endsWith(":end_gateway");
     }
 
     private static int floorBound(int minY, int top, int depth) {
