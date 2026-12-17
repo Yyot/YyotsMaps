@@ -72,7 +72,7 @@ public final class AnvilRegionReader {
                     Object heightsObject = compound.get("Heightmaps");
                     if (!(heightsObject instanceof Map<?, ?> heights)) continue;
                     Object worldSurface = heights.get("WORLD_SURFACE");
-                    if (!(worldSurface instanceof long[] packed) || packed.length < 36) continue;
+                    if (!(worldSurface instanceof long[] packed) || packed.length < 37) continue;
                     String biome = findSurfaceBiome(compound, minY);
                     for (int z = 0; z < 16; z++) {
                         for (int x = 0; x < 16; x++) {
@@ -170,12 +170,12 @@ public final class AnvilRegionReader {
     }
 
     private static int unpack(long[] data, int index, int bits) {
-        int bitIndex = index * bits;
-        int longIndex = bitIndex >>> 6;
-        int offset = bitIndex & 63;
-        long value = data[longIndex] >>> offset;
-        if (offset + bits > 64 && longIndex + 1 < data.length) value |= data[longIndex + 1] << (64 - offset);
-        return (int) (value & ((1L << bits) - 1));
+        // Heightmaps use padded long storage (floor(64 / bits) values per long),
+        // unlike the continuous bit packing used by some older palette formats.
+        int valuesPerLong = 64 / bits;
+        int longIndex = index / valuesPerLong;
+        int offset = (index % valuesPerLong) * bits;
+        return (int) ((data[longIndex] >>> offset) & ((1L << bits) - 1));
     }
 
     private static String findSurfaceBiome(Map<?, ?> chunk, int minY) {
