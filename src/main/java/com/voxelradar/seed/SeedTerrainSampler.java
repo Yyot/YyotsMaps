@@ -69,6 +69,7 @@ public final class SeedTerrainSampler {
                 context.noises(), seed, context.generator(), context.height());
         var climateSampler = randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
         var biomeSource = context.generator().getBiomeSource();
+        var biomeResolver = biomeSource.createResolver(climateSampler);
         List<BiomeSample> samples = new ArrayList<>();
         try {
             for (int x = centerX - safeRadius; x <= centerX + safeRadius; x += safeStride) {
@@ -82,8 +83,8 @@ public final class SeedTerrainSampler {
                             break;
                         }
                     }
-                    var holder = biomeSource.getNoiseBiome(Math.floorDiv(x, 4),
-                            Math.floorDiv(surfaceY, 4), Math.floorDiv(z, 4), climateSampler);
+                    var holder = biomeResolver.getNoiseBiome(Math.floorDiv(x, 4),
+                            Math.floorDiv(surfaceY, 4), Math.floorDiv(z, 4));
                     String id = holder.unwrapKey().map(key -> key.identifier().toString()).orElse("unknown");
                     samples.add(new BiomeSample(x, z, id));
                 }
