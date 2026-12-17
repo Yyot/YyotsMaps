@@ -579,13 +579,14 @@ public class WorldMap3DScreen extends Screen {
                                     });
                                     return;
                                 }
-                                for (var sample : preview.samples()) {
-                                    cacheManager.cacheSeedBiomePatch(preview.dimension(),
-                                            sample.x(), sample.z(), 4, sample.biome());
-                                }
-                                cacheManager.saveAll();
                                 mc.execute(() -> {
-                                    if (mc.player != null && mc.gui.screen() == this) mc.player.sendOverlayMessage(Component.literal(
+                                    if (mc.gui.screen() != this) return;
+                                    for (var sample : preview.samples()) {
+                                        cacheManager.cacheSeedBiomePatch(preview.dimension(),
+                                                sample.x(), sample.z(), 4, sample.biome());
+                                    }
+                                    cacheManager.saveAll();
+                                    if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
                                             "§a[VoxelRadar] Sampled " + preview.samples().size()
                                                     + " seeded biome locations in " + preview.dimension()
                                                     + ". This includes unvisited terrain."));
