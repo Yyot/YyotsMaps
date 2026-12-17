@@ -217,8 +217,8 @@ public class Minimap3DRenderer {
         // North indicator badge
         float nRx = 0 * cos - (-18) * sin;
         float nRz = 0 * sin + (-18) * cos;
-        int nx = Math.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + MAP_SIZE - 6);
-        int ny = Math.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + MAP_SIZE - 6);
+        int nx = Math.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + mapSize - 6);
+        int ny = Math.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + mapSize - 6);
         graphics.centeredText(mc.font, "N", nx, ny - 4, 0xFFFF5555);
 
         // Coordinates & Biome Footer
