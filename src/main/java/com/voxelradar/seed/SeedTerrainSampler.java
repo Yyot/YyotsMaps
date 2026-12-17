@@ -12,6 +12,8 @@ import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.RegistryOps;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -70,7 +72,14 @@ public final class SeedTerrainSampler {
         }
         var noiseRegistry = level.registryAccess().lookupOrThrow(Registries.NOISE);
         LevelHeightAccessor height = LevelHeightAccessor.create(level.getMinY(), level.getHeight());
-        return new Context(level.getChunkSource().getGenerator(), noiseRegistry, height,
+        ChunkGenerator liveGenerator = level.getChunkSource().getGenerator();
+        // Codec round-trip creates a distinct generator instance. Preview work
+        // no longer calls the live ServerLevel's ChunkSource or generator object.
+        var registryOps = RegistryOps.create(NbtOps.INSTANCE, level.registryAccess());
+        var encodedGenerator = ChunkGenerator.CODEC.encodeStart(registryOps, liveGenerator).getOrThrow();
+        ChunkGenerator isolatedGenerator = ChunkGenerator.CODEC.parse(registryOps, encodedGenerator).getOrThrow();
+        isolatedGenerator.validate();
+        return new Context(isolatedGenerator, noiseRegistry, height,
                 level.palettedContainerFactory(), level.registryAccess(), level.dimension(),
                 level.dimensionTypeRegistration(), level.enabledFeatures(), level.getStructureTemplateManager(),
                 level.dimension().identifier().toString());
