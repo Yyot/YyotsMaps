@@ -311,11 +311,15 @@ public class WorldMap3DScreen extends Screen {
                 try {
                     var chunks = AnvilRegionReader.readDetailedRegion(regionFile);
                     int blockCount = 0;
+                    java.util.Set<String> blockTypes = new java.util.TreeSet<>();
                     List<String> spawners = new ArrayList<>();
                     for (var chunk : chunks) {
                         for (var block : chunk.blocks()) {
                             if (Math.abs(block.x() - x) <= 64 && Math.abs(block.z() - z) <= 64
-                                    && Math.abs(block.y() - y) <= 96) blockCount++;
+                                    && Math.abs(block.y() - y) <= 96) {
+                                blockCount++;
+                                if (blockTypes.size() < 24) blockTypes.add(block.blockId());
+                            }
                         }
                         for (var entity : chunk.blockEntities()) {
                             if (entity.type().contains("spawner")
@@ -326,7 +330,9 @@ public class WorldMap3DScreen extends Screen {
                     }
                     String nearest = spawners.isEmpty() ? "No spawner block entities found in this region."
                             : String.join(" | ", spawners.subList(0, Math.min(3, spawners.size())));
-                    return "Read " + blockCount + " saved blocks within 64 blocks. Spawners: " + nearest;
+                    String types = blockTypes.isEmpty() ? "No block palette entries in range."
+                            : "Block IDs: " + String.join(", ", blockTypes.stream().limit(6).toList());
+                    return "Read " + blockCount + " exact saved blocks within 64 blocks. " + types + ". Spawners: " + nearest;
                 } catch (Exception ex) {
                     throw new java.util.concurrent.CompletionException(ex);
                 }
