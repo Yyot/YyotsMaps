@@ -35,6 +35,9 @@ public class WorldMap3DScreen extends Screen {
     private long lastClickTime = 0;
     private boolean showWaypoints = true;
     private boolean showSlimeChunks = false;
+    private String selectedDimension = "minecraft:overworld";
+    private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
+    private int dimensionIndex = 0;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -48,6 +51,9 @@ public class WorldMap3DScreen extends Screen {
         if (mc.player != null) {
             this.cameraX = mc.player.getX();
             this.cameraZ = mc.player.getZ();
+            String current = mc.level == null ? "minecraft:overworld" : mc.level.dimension().identifier().toString();
+            for (int i = 0; i < DIMENSIONS.length; i++) if (DIMENSIONS[i].equals(current)) dimensionIndex = i;
+            selectedDimension = current;
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
@@ -93,7 +99,18 @@ public class WorldMap3DScreen extends Screen {
             if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Cursor coordinates copied"));
         }).bounds(599, 12, 100, 20).build());
 
+        this.addRenderableWidget(Button.builder(Component.literal("Dimension: " + dimensionLabel(selectedDimension)), btn -> {
+            dimensionIndex = (dimensionIndex + 1) % DIMENSIONS.length;
+            selectedDimension = DIMENSIONS[dimensionIndex];
+            btn.setMessage(Component.literal("Dimension: " + dimensionLabel(selectedDimension)));
+            showSlimeChunks = false;
+        }).bounds(705, 36, 120, 20).build());
+
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
+            if (!"minecraft:overworld".equals(selectedDimension)) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
+                return;
+            }
             OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
             if (seed.isEmpty()) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
@@ -112,7 +129,7 @@ public class WorldMap3DScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
 
-        String dim = mc.level.dimension().identifier().toString();
+        String dim = selectedDimension;
         float rad = (float) Math.toRadians(rotationDeg);
         float cos = Mth.cos(rad);
         float sin = Mth.sin(rad);
@@ -166,7 +183,7 @@ public class WorldMap3DScreen extends Screen {
 
         // Seed-predicted Java slime chunks. This overlay is available only when
         // the integrated singleplayer server exposes the world seed.
-        if (showSlimeChunks) {
+        if (showSlimeChunks && "minecraft:overworld".equals(dim)) {
             OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
             if (seed.isPresent()) {
                 int minChunkX = Math.floorDiv((int) Math.floor(cameraX - viewRadiusBlocks), 16);
@@ -210,14 +227,16 @@ public class WorldMap3DScreen extends Screen {
         }
 
         // Render Player on World Map
-        double pdx = mc.player.getX() - cameraX;
-        double pdz = mc.player.getZ() - cameraZ;
-        float prx = (float) (pdx * cos - pdz * sin);
-        float prz = (float) (pdx * sin + pdz * cos);
-        int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
-        int psx = centerX + Math.round((prx - prz) * zoom);
-        int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
-        graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
+        if (dim.equals(mc.level.dimension().identifier().toString())) {
+            double pdx = mc.player.getX() - cameraX;
+            double pdz = mc.player.getZ() - cameraZ;
+            float prx = (float) (pdx * cos - pdz * sin);
+            float prz = (float) (pdx * sin + pdz * cos);
+            int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
+            int psx = centerX + Math.round((prx - prz) * zoom);
+            int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
+            graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
+        }
 
         // Footer Info Bar
         graphics.fill(0, this.height - 22, this.width, this.height, 0xCC111622);
@@ -283,6 +302,14 @@ public class WorldMap3DScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private static String dimensionLabel(String dimension) {
+        return switch (dimension) {
+            case "minecraft:the_nether" -> "Nether";
+            case "minecraft:the_end" -> "The End";
+            default -> "Overworld";
+        };
     }
 
     private int applyShade(int rgb, float factor) {
