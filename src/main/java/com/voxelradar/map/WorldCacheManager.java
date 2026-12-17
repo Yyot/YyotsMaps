@@ -11,66 +11,123 @@ import net.minecraft.world.level.material.MapColor;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collection;
-import java.util.Map;
+import java.nio.file.StandardCopyOption;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class WorldCacheManager {
-
     private static final int CACHE_MAGIC = 0x56525832;
+    private static final int REGION_MAGIC = 0x56525231;
+    private static final int REGION_BLOCKS = 256;
+
     private final Map<String, Map<Long, CachedColumn>> dimensionCaches = new ConcurrentHashMap<>();
-    private String currentWorldId = "default";
-    private volatile boolean dirty = false;
+    private final Set<String> dirtyRegions = ConcurrentHashMap.newKeySet();
+    private final ExecutorService saveExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "VoxelRadar-MapCache-Saver");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private volatile String currentWorldId = "default";
 
     public String resolveWorldIdentifier(Minecraft client) {
         if (client.getSingleplayerServer() != null) {
             return "sp_" + sanitize(client.getSingleplayerServer().getWorldData().getLevelName());
         }
         ServerData server = client.getCurrentServer();
-        if (server != null) return "mp_" + sanitize(server.ip);
+        if (server != null) {
+            String levelName = client.level == null ? "" : client.level.getLevelData().getLevelName();
+            return "mp_" + sanitize(server.ip + "_" + levelName);
+        }
         return "local_world";
     }
 
-    private String sanitize(String raw) { return raw.replaceAll("[^a-zA-Z0-9._-]", "_"); }
+    private static String sanitize(String raw) {
+        return raw.replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
 
-    private Path getCacheDirectory() {
+    private Path getCacheDirectory(String worldId) {
         return Minecraft.getInstance().gameDirectory.toPath().resolve("config")
-                .resolve("voxelradar3d").resolve("cache").resolve(currentWorldId);
+                .resolve("voxelradar3d").resolve("cache").resolve(worldId);
     }
 
-    private Path getCacheFile(String dimensionKey) {
-        Path dir = getCacheDirectory();
-        try { Files.createDirectories(dir); } catch (IOException ignored) {}
-        return dir.resolve(sanitize(dimensionKey) + ".bin");
+    private Path getLegacyCacheFile(String worldId, String dimensionKey) {
+        return getCacheDirectory(worldId).resolve(sanitize(dimensionKey) + ".bin");
     }
 
-    public void loadWorld(String worldId) {
+    private Path getRegionDirectory(String worldId, String dimensionKey) {
+        return getCacheDirectory(worldId).resolve(sanitize(dimensionKey));
+    }
+
+    private static String regionKey(String dimension, int regionX, int regionZ) {
+        return dimension + "|" + regionX + "|" + regionZ;
+    }
+
+    private static int regionCoordinate(int blockCoordinate) {
+        return Math.floorDiv(blockCoordinate, REGION_BLOCKS);
+    }
+
+    public synchronized void loadWorld(String worldId) {
         saveAll();
         this.currentWorldId = worldId;
         this.dimensionCaches.clear();
-        this.dirty = false;
+        this.dirtyRegions.clear();
     }
 
     public Map<Long, CachedColumn> getDimensionMap(String dimensionKey) {
         return dimensionCaches.computeIfAbsent(dimensionKey, key -> {
             Map<Long, CachedColumn> loaded = new ConcurrentHashMap<>();
-            Path file = getCacheFile(key);
-            if (Files.exists(file)) {
-                try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-                    int header = in.readInt();
-                    boolean modern = header == CACHE_MAGIC;
-                    int count = modern ? in.readInt() : header;
-                    if (count < 0 || count > 20_000_000) throw new IOException("Invalid cache entry count");
-                    for (int i = 0; i < count; i++) {
-                        int x = in.readInt(), z = in.readInt(), y = in.readInt(), rgb = in.readInt();
-                        boolean cave = in.readBoolean();
-                        String biome = modern ? in.readUTF() : "unknown";
-                        loaded.put(packXZ(x, z), new CachedColumn(x, z, y, rgb, cave, biome));
+            Path regionDir = getRegionDirectory(currentWorldId, key);
+            if (Files.isDirectory(regionDir)) {
+                try (var files = Files.list(regionDir)) {
+                    for (Path file : files.filter(p -> p.getFileName().toString().matches("r_-?\\d+_-?\\d+\\.vrr")).toList()) {
+                        try {
+                            readRegionFile(file, loaded);
+                        } catch (IOException ignored) {
+                            // Skip an individual damaged tile; other regions remain usable.
+                        }
                     }
-                } catch (IOException ignored) { loaded.clear(); }
+                } catch (IOException ignored) {}
+            } else {
+                // One-time compatibility read for the previous whole-dimension cache format.
+                Path legacy = getLegacyCacheFile(currentWorldId, key);
+                if (Files.exists(legacy)) {
+                    try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(legacy)))) {
+                        int header = in.readInt();
+                        boolean modern = header == CACHE_MAGIC;
+                        int count = modern ? in.readInt() : header;
+                        if (count < 0 || count > 20_000_000) throw new IOException("Invalid cache entry count");
+                        for (int i = 0; i < count; i++) {
+                            int x = in.readInt(), z = in.readInt(), y = in.readInt(), rgb = in.readInt();
+                            boolean cave = in.readBoolean();
+                            String biome = modern ? in.readUTF() : "unknown";
+                            CachedColumn col = new CachedColumn(x, z, y, rgb, cave, biome);
+                            loaded.put(packXZ(x, z), col);
+                            dirtyRegions.add(regionKey(key, regionCoordinate(x), regionCoordinate(z)));
+                        }
+                    } catch (IOException ignored) {
+                        loaded.clear();
+                        dirtyRegions.removeIf(k -> k.startsWith(key + "|"));
+                    }
+                }
             }
             return loaded;
         });
+    }
+
+    private static void readRegionFile(Path file, Map<Long, CachedColumn> target) throws IOException {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
+            if (in.readInt() != REGION_MAGIC) throw new IOException("Unknown region cache format");
+            int count = in.readInt();
+            if (count < 0 || count > REGION_BLOCKS * REGION_BLOCKS) throw new IOException("Invalid region entry count");
+            for (int i = 0; i < count; i++) {
+                int x=in.readInt(), z=in.readInt(), y=in.readInt(), rgb=in.readInt();
+                boolean cave=in.readBoolean();
+                String biome=in.readUTF();
+                target.put(packXZ(x,z), new CachedColumn(x,z,y,rgb,cave,biome));
+            }
+        }
     }
 
     public CachedColumn sampleAndCacheColumn(ClientLevel level, int worldX, int worldZ, int playerY, boolean caveSlice) {
@@ -92,7 +149,7 @@ public class WorldCacheManager {
         CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, caveSlice, biome);
         if (!caveSlice) {
             CachedColumn prev = map.put(key, col);
-            if (prev == null || prev.y() != col.y() || prev.rgb() != col.rgb() || !prev.biome().equals(col.biome())) dirty = true;
+            if (!col.equals(prev)) markDirty(dimKey, worldX, worldZ);
         }
         return col;
     }
@@ -110,23 +167,84 @@ public class WorldCacheManager {
         return -9999;
     }
 
-    public Collection<CachedColumn> getAllExplored(String dimensionKey) { return getDimensionMap(dimensionKey).values(); }
+    private void markDirty(String dimension, int x, int z) {
+        dirtyRegions.add(regionKey(dimension, regionCoordinate(x), regionCoordinate(z)));
+    }
 
-    public synchronized void saveAll() {
-        if (!dirty) return;
-        for (Map.Entry<String, Map<Long, CachedColumn>> entry : dimensionCaches.entrySet()) {
-            Path file = getCacheFile(entry.getKey());
-            Collection<CachedColumn> cols = entry.getValue().values();
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(file)))) {
-                out.writeInt(CACHE_MAGIC);
-                out.writeInt(cols.size());
-                for (CachedColumn c : cols) {
+    public Collection<CachedColumn> getAllExplored(String dimensionKey) {
+        return getDimensionMap(dimensionKey).values();
+    }
+
+    /** Retrieves only nearby region buckets rather than scanning every cached column in the world. */
+    public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ, int maxX, int maxZ) {
+        Map<Long, CachedColumn> map = getDimensionMap(dimensionKey);
+        List<CachedColumn> result = new ArrayList<>();
+        int minRegionX = regionCoordinate(minX), maxRegionX = regionCoordinate(maxX);
+        int minRegionZ = regionCoordinate(minZ), maxRegionZ = regionCoordinate(maxZ);
+        for (int rx = minRegionX; rx <= maxRegionX; rx++) {
+            for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
+                int regionMinX = rx * REGION_BLOCKS, regionMinZ = rz * REGION_BLOCKS;
+                int regionMaxX = regionMinX + REGION_BLOCKS - 1, regionMaxZ = regionMinZ + REGION_BLOCKS - 1;
+                for (CachedColumn column : map.values()) {
+                    if (column.worldX() >= regionMinX && column.worldX() <= regionMaxX
+                            && column.worldZ() >= regionMinZ && column.worldZ() <= regionMaxZ
+                            && column.worldX() >= minX && column.worldX() <= maxX
+                            && column.worldZ() >= minZ && column.worldZ() <= maxZ) result.add(column);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Queues only dirty 256x256-block cache regions for background persistence.
+     * A mutation during a write re-adds its region to dirtyRegions for the next pass.
+     */
+    public void saveAll() {
+        String saveWorld = currentWorldId;
+        List<String> pending = new ArrayList<>(dirtyRegions);
+        for (String key : pending) {
+            if (!dirtyRegions.remove(key)) continue;
+            String[] parts = key.split("\\|", 3);
+            if (parts.length != 3) continue;
+            String dimension = parts[0];
+            int rx, rz;
+            try {
+                rx = Integer.parseInt(parts[1]);
+                rz = Integer.parseInt(parts[2]);
+            } catch (NumberFormatException ignored) { continue; }
+            Map<Long, CachedColumn> map = dimensionCaches.get(dimension);
+            if (map == null) continue;
+            List<CachedColumn> snapshot = map.values().stream()
+                    .filter(c -> regionCoordinate(c.worldX()) == rx && regionCoordinate(c.worldZ()) == rz)
+                    .toList();
+            saveExecutor.execute(() -> writeRegion(saveWorld, dimension, rx, rz, snapshot));
+        }
+    }
+
+    private void writeRegion(String worldId, String dimension, int rx, int rz, List<CachedColumn> columns) {
+        Path directory = getRegionDirectory(worldId, dimension);
+        Path target = directory.resolve("r_" + rx + "_" + rz + ".vrr");
+        Path temp = directory.resolve(target.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(directory);
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))) {
+                out.writeInt(REGION_MAGIC);
+                out.writeInt(columns.size());
+                for (CachedColumn c : columns) {
                     out.writeInt(c.worldX()); out.writeInt(c.worldZ()); out.writeInt(c.y()); out.writeInt(c.rgb());
                     out.writeBoolean(c.cave()); out.writeUTF(c.biome() == null ? "unknown" : c.biome());
                 }
-            } catch (IOException ignored) {}
+            }
+            try {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException unsupportedAtomicMove) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ignored) {
+            dirtyRegions.add(regionKey(dimension, rx, rz));
+            try { Files.deleteIfExists(temp); } catch (IOException ignoredDelete) {}
         }
-        dirty = false;
     }
 
     public synchronized Path exportCurrentDimension(String dimensionKey) throws IOException {
@@ -157,19 +275,15 @@ public class WorldCacheManager {
                 boolean cave=in.readBoolean();
                 String biome=modern ? in.readUTF() : "unknown";
                 target.put(packXZ(x,z), new CachedColumn(x,z,y,rgb,cave,biome));
+                markDirty(dimensionKey, x, z);
                 imported++;
             }
         }
-        dirty = true;
         saveAll();
         return imported;
     }
 
-    /**
-     * Imports already-generated local singleplayer chunks from vanilla Anvil region files.
-     * Only heightmap and biome metadata are read; world files are never modified.
-     */
-    public synchronized int importLocalAnvilSave(String dimensionKey, Path regionDirectory) throws IOException {
+    public int importLocalAnvilSave(String dimensionKey, Path regionDirectory) throws IOException {
         int minY = "minecraft:overworld".equals(dimensionKey) ? -64 : 0;
         int heightmapBits = "minecraft:the_nether".equals(dimensionKey) ? 8 : 9;
         Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
@@ -178,16 +292,14 @@ public class WorldCacheManager {
             int rgb = approximateBiomeColor(biome);
             target.put(packXZ(column.x(), column.z()),
                     new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
+            markDirty(dimensionKey, column.x(), column.z());
         });
-        if (imported > 0) {
-            dirty = true;
-            saveAll();
-        }
+        saveAll();
         return (int) Math.min(Integer.MAX_VALUE, imported);
     }
 
     private static int approximateBiomeColor(String biome) {
-        String id = biome == null ? "" : biome.toLowerCase(java.util.Locale.ROOT);
+        String id = biome == null ? "" : biome.toLowerCase(Locale.ROOT);
         if (id.contains("ocean") || id.contains("river")) return 0xFF356B9A;
         if (id.contains("desert") || id.contains("badlands")) return 0xFFC5A35A;
         if (id.contains("snow") || id.contains("frozen") || id.contains("ice")) return 0xFFB8D5E8;
@@ -206,11 +318,13 @@ public class WorldCacheManager {
         Path latest;
         try (var files = Files.list(dir)) {
             latest = files.filter(p -> p.getFileName().toString().endsWith(".vrmap"))
-                    .max(java.util.Comparator.comparingLong(p -> p.toFile().lastModified()))
+                    .max(Comparator.comparingLong(p -> p.toFile().lastModified()))
                     .orElseThrow(() -> new FileNotFoundException("No .vrmap files found in voxelradar-exports"));
         }
         return importMap(latest, dimensionKey);
     }
 
-    public static long packXZ(int x, int z) { return (((long) x) << 32) | (z & 0xFFFFFFFFL); }
+    public static long packXZ(int x, int z) {
+        return (((long) x) << 32) | (z & 0xFFFFFFFFL);
+    }
 }
