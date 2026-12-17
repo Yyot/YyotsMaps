@@ -19,6 +19,16 @@ public final class SeedWorldInfo {
         return readSeedFile(file);
     }
 
+    /**
+     * Preview seed override: a numeric value in this world's manual seed file
+     * takes precedence; otherwise the active integrated-world seed is used.
+     * This lets the map preview a different seed without changing the save.
+     */
+    public static OptionalLong getPreviewSeed() {
+        OptionalLong override = readSeedFile(manualSeedFile());
+        return override.isPresent() ? override : getIntegratedWorldSeed();
+    }
+
     private static OptionalLong readSeedFile(Path file) {
         try {
             if (!Files.exists(file)) return OptionalLong.empty();
