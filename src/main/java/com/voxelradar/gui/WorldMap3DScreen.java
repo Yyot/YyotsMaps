@@ -296,9 +296,7 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Building an isolated seed/dimension preview (no live chunks will be touched)..."));
             server.execute(() -> {
                 try {
-                    var level = server.getLevel(key);
-                    if (level == null) throw new IllegalStateException("Dimension is not available");
-                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(level);
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(server, key);
                     com.voxelradar.map.PreviewGenerationEngine.submit(() ->
                             com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
                                     context, previewSeed, originX, originZ, 24, originY + 48, 96, 2))
@@ -511,9 +509,7 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Generating and validating structure starts for seed " + seedValue + "..."));
             server.execute(() -> {
                 try {
-                    var targetLevel = server.getLevel(dimensionKey);
-                    if (targetLevel == null) throw new IllegalStateException("Selected dimension is not available");
-                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(targetLevel);
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(server, dimensionKey);
                     com.voxelradar.map.PreviewGenerationEngine.submit(() ->
                             com.voxelradar.seed.SeedStructureFinder.findSeedCandidates(
                                     context, seedValue, origin, 48))
@@ -570,9 +566,7 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling biome-source data for seed " + seedValue + "..."));
             server.execute(() -> {
                 try {
-                    var level = server.getLevel(dimensionKey);
-                    if (level == null) throw new IllegalStateException("Selected dimension is not available");
-                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(level);
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(server, dimensionKey);
                     com.voxelradar.map.PreviewGenerationEngine.submit(() ->
                             com.voxelradar.seed.SeedTerrainSampler.sampleBiomes(
                                     context, seedValue, originX, originZ, 96, 4))
