@@ -154,6 +154,21 @@ public class WorldMap3DScreen extends Screen {
             }
         }).bounds(439, 38, 105, 20).build());
 
+        this.addRenderableWidget(Button.builder(Component.literal("Import Local Save"), btn -> {
+            var regionDirectory = SeedWorldInfo.getRegionDirectory(selectedDimension);
+            if (regionDirectory.isEmpty()) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Local Anvil import requires the matching singleplayer world to be open."));
+                return;
+            }
+            try {
+                int count = cacheManager.importLocalAnvilSave(selectedDimension, regionDirectory.get());
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Imported " + count
+                        + " surface columns from local region files. Biome colors are approximate."));
+            } catch (Exception ex) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Local save import failed: " + ex.getMessage()));
+            }
+        }).bounds(550, 38, 145, 20).build());
+
         this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension) || mc.player == null) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] 5x5 slime clusters are Overworld-only."));
@@ -187,7 +202,7 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Best 5x5 pattern: " + best.slimeCount()
                     + "/25 slime chunks | center " + best.centerBlockX() + ", " + best.centerBlockZ()
                     + " | " + pattern));
-        }).bounds(550, 38, 145, 20).build());
+        }).bounds(705, 60, 145, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
