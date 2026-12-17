@@ -27,18 +27,18 @@ public final class AnvilRegionReader {
 
     public record SurfaceColumn(int x, int z, int y, String biome) {}
 
-    public static List<SurfaceColumn> readRegionDirectory(Path directory, int minY) throws IOException {
+    public static List<SurfaceColumn> readRegionDirectory(Path directory, int minY, int heightmapBits) throws IOException {
         if (!Files.isDirectory(directory)) throw new IOException("Region directory does not exist: " + directory);
         List<SurfaceColumn> result = new ArrayList<>();
         try (var files = Files.list(directory)) {
             for (Path file : files.filter(p -> p.getFileName().toString().matches("r\\.(-?\\d+)\\.(-?\\d+)\\.mca")).toList()) {
-                result.addAll(readRegion(file, minY));
+                result.addAll(readRegion(file, minY, heightmapBits));
             }
         }
         return result;
     }
 
-    public static List<SurfaceColumn> readRegion(Path file, int minY) throws IOException {
+    public static List<SurfaceColumn> readRegion(Path file, int minY, int heightmapBits) throws IOException {
         String name = file.getFileName().toString();
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca").matcher(name);
         if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
@@ -72,12 +72,12 @@ public final class AnvilRegionReader {
                     Object heightsObject = compound.get("Heightmaps");
                     if (!(heightsObject instanceof Map<?, ?> heights)) continue;
                     Object worldSurface = heights.get("WORLD_SURFACE");
-                    if (!(worldSurface instanceof long[] packed) || packed.length < 37) continue;
-                    String biome = findSurfaceBiome(compound, minY);
+                    if (!(worldSurface instanceof long[] packed) || packed.length < (256 + (64 / heightmapBits) - 1) / (64 / heightmapBits)) continue;
+                    String biome = findSurfaceBiome(compound, minY, heightmapBits);
                     for (int z = 0; z < 16; z++) {
                         for (int x = 0; x < 16; x++) {
                             int packedIndex = z * 16 + x;
-                            int value = unpack(packed, packedIndex, 9);
+                            int value = unpack(packed, packedIndex, heightmapBits);
                             int surfaceY = value == 0 ? minY : value + minY - 1;
                             columns.add(new SurfaceColumn(chunkX * 16 + x, chunkZ * 16 + z, surfaceY, biome));
                         }
@@ -178,7 +178,7 @@ public final class AnvilRegionReader {
         return (int) ((data[longIndex] >>> offset) & ((1L << bits) - 1));
     }
 
-    private static String findSurfaceBiome(Map<?, ?> chunk, int minY) {
+    private static String findSurfaceBiome(Map<?, ?> chunk, int minY, int heightmapBits) {
         Object sectionsObject = chunk.get("sections");
         if (!(sectionsObject instanceof List<?> sections)) return "unknown";
         String best = "unknown";
@@ -186,7 +186,7 @@ public final class AnvilRegionReader {
         Object heightsObject = chunk.get("Heightmaps");
         int surfaceSection = minY >> 4;
         if (heightsObject instanceof Map<?, ?> heights && heights.get("WORLD_SURFACE") instanceof long[] packed && packed.length > 0) {
-            surfaceSection = (unpack(packed, 0, 9) + minY - 1) >> 4;
+            surfaceSection = (unpack(packed, 0, heightmapBits) + minY - 1) >> 4;
         }
         for (Object item : sections) {
             if (!(item instanceof Map<?, ?> section)) continue;
