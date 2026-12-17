@@ -38,6 +38,40 @@ public final class SeedWorldInfo {
                 .resolve("voxelradar3d").resolve("manual-seed.txt");
     }
 
+    /** Resolve the active singleplayer save root without opening or changing its files. */
+    public static java.util.Optional<Path> getIntegratedWorldPath() {
+        Minecraft client = Minecraft.getInstance();
+        Object server = client.getSingleplayerServer();
+        if (server == null) return java.util.Optional.empty();
+        try {
+            Class<?> resourceType = Class.forName("net.minecraft.world.level.storage.LevelResource");
+            Object root = resourceType.getField("ROOT").get(null);
+            Object path = server.getClass().getMethod("getWorldPath", resourceType).invoke(server, root);
+            if (path instanceof Path resolved) return java.util.Optional.of(resolved);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Fall back to the conventional saves/<level-name> location.
+        }
+        try {
+            String name = client.getSingleplayerServer().getWorldData().getLevelName();
+            Path fallback = client.gameDirectory.toPath().resolve("saves").resolve(name);
+            if (Files.isDirectory(fallback)) return java.util.Optional.of(fallback);
+        } catch (RuntimeException ignored) {
+            // The integrated server may be shutting down.
+        }
+        return java.util.Optional.empty();
+    }
+
+    public static java.util.Optional<Path> getRegionDirectory(String dimension) {
+        return getIntegratedWorldPath().map(root -> {
+            Path dimensionRoot = switch (dimension) {
+                case "minecraft:the_nether" -> root.resolve("DIM-1");
+                case "minecraft:the_end" -> root.resolve("DIM1");
+                default -> root;
+            };
+            return dimensionRoot.resolve("region");
+        }).filter(Files::isDirectory);
+    }
+
     public static OptionalLong getIntegratedWorldSeed() {
         Minecraft client = Minecraft.getInstance();
         if (client.getSingleplayerServer() == null) return OptionalLong.empty();
