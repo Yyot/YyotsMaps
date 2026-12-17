@@ -22,6 +22,12 @@ public final class MinimapSettings {
     public static boolean radarPlayers = true;
     public static boolean radarHostile = true;
     public static boolean radarPassive = true;
+    public static int caveRoofSize = 3;
+    public static int caveDepth = 32;
+    public static int caveToggleDelayTicks = 20;
+    public static boolean caveZoom = true;
+    public static int radarVerticalRange = 32;
+    public static boolean radarEdgeMarkers = true;
 
     private MinimapSettings() {}
 
@@ -36,6 +42,12 @@ public final class MinimapSettings {
             radarPlayers = Boolean.parseBoolean(VALUES.getProperty("radarPlayers", "true"));
             radarHostile = Boolean.parseBoolean(VALUES.getProperty("radarHostile", "true"));
             radarPassive = Boolean.parseBoolean(VALUES.getProperty("radarPassive", "true"));
+            caveRoofSize = normalizeRoofSize(parseInt("caveRoofSize", 3));
+            caveDepth = clamp(parseInt("caveDepth", 32), 8, 64);
+            caveToggleDelayTicks = clamp(parseInt("caveToggleDelayTicks", 20), 0, 100);
+            caveZoom = Boolean.parseBoolean(VALUES.getProperty("caveZoom", "true"));
+            radarVerticalRange = clamp(parseInt("radarVerticalRange", 32), 8, 128);
+            radarEdgeMarkers = Boolean.parseBoolean(VALUES.getProperty("radarEdgeMarkers", "true"));
         } catch (IOException ignored) {}
     }
 
@@ -52,6 +64,12 @@ public final class MinimapSettings {
         VALUES.setProperty("radarPlayers", String.valueOf(radarPlayers));
         VALUES.setProperty("radarHostile", String.valueOf(radarHostile));
         VALUES.setProperty("radarPassive", String.valueOf(radarPassive));
+        VALUES.setProperty("caveRoofSize", String.valueOf(caveRoofSize));
+        VALUES.setProperty("caveDepth", String.valueOf(caveDepth));
+        VALUES.setProperty("caveToggleDelayTicks", String.valueOf(caveToggleDelayTicks));
+        VALUES.setProperty("caveZoom", String.valueOf(caveZoom));
+        VALUES.setProperty("radarVerticalRange", String.valueOf(radarVerticalRange));
+        VALUES.setProperty("radarEdgeMarkers", String.valueOf(radarEdgeMarkers));
         try {
             Files.createDirectories(FILE.getParent());
             try (Writer writer = Files.newBufferedWriter(FILE)) {
@@ -61,6 +79,7 @@ public final class MinimapSettings {
     }
 
     private static int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
+    private static int normalizeRoofSize(int value) { return value == 1 || value == 5 ? value : 3; }
     public static String positionLabel() {
         return switch (position) {
             case 1 -> "Top left";
