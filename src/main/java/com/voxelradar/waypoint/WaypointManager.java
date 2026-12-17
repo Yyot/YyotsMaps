@@ -104,6 +104,6 @@ public class WaypointManager {
             cmd = cmd.substring(1);
         }
         player.connection.sendCommand(cmd);
-        player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Teleporting to " + x + ", " + y + ", " + z), true);
+        player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Teleporting to " + x + ", " + y + ", " + z));
     }
 }
