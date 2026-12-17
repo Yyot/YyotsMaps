@@ -17,38 +17,35 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class WorldCacheManager {
 
+    private static final int CACHE_MAGIC = 0x56525832;
     private final Map<String, Map<Long, CachedColumn>> dimensionCaches = new ConcurrentHashMap<>();
     private String currentWorldId = "default";
-    private boolean dirty = false;
+    private volatile boolean dirty = false;
 
     public String resolveWorldIdentifier(Minecraft client) {
         if (client.getSingleplayerServer() != null) {
             return "sp_" + sanitize(client.getSingleplayerServer().getWorldData().getLevelName());
         }
         ServerData server = client.getCurrentServer();
-        if (server != null) {
-            return "mp_" + sanitize(server.ip);
-        }
+        if (server != null) return "mp_" + sanitize(server.ip);
         return "local_world";
     }
 
-    private String sanitize(String raw) {
-        return raw.replaceAll("[^a-zA-Z0-9._-]", "_");
+    private String sanitize(String raw) { return raw.replaceAll("[^a-zA-Z0-9._-]", "_"); }
+
+    private Path getCacheDirectory() {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("config")
+                .resolve("voxelradar3d").resolve("cache").resolve(currentWorldId);
     }
 
     private Path getCacheFile(String dimensionKey) {
-        Path dir = Minecraft.getInstance().gameDirectory.toPath()
-                .resolve("config")
-                .resolve("voxelradar3d")
-                .resolve("cache")
-                .resolve(currentWorldId);
-        try {
-            Files.createDirectories(dir);
-        } catch (IOException ignored) {}
+        Path dir = getCacheDirectory();
+        try { Files.createDirectories(dir); } catch (IOException ignored) {}
         return dir.resolve(sanitize(dimensionKey) + ".bin");
     }
 
     public void loadWorld(String worldId) {
+        saveAll();
         this.currentWorldId = worldId;
         this.dimensionCaches.clear();
         this.dirty = false;
@@ -60,16 +57,17 @@ public class WorldCacheManager {
             Path file = getCacheFile(key);
             if (Files.exists(file)) {
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-                    int count = in.readInt();
+                    int header = in.readInt();
+                    boolean modern = header == CACHE_MAGIC;
+                    int count = modern ? in.readInt() : header;
+                    if (count < 0 || count > 20_000_000) throw new IOException("Invalid cache entry count");
                     for (int i = 0; i < count; i++) {
-                        int x = in.readInt();
-                        int z = in.readInt();
-                        int y = in.readInt();
-                        int rgb = in.readInt();
+                        int x = in.readInt(), z = in.readInt(), y = in.readInt(), rgb = in.readInt();
                         boolean cave = in.readBoolean();
-                        loaded.put(packXZ(x, z), new CachedColumn(x, z, y, rgb, cave));
+                        String biome = modern ? in.readUTF() : "unknown";
+                        loaded.put(packXZ(x, z), new CachedColumn(x, z, y, rgb, cave, biome));
                     }
-                } catch (IOException ignored) {}
+                } catch (IOException ignored) { loaded.clear(); }
             }
             return loaded;
         });
@@ -79,39 +77,22 @@ public class WorldCacheManager {
         String dimKey = level.dimension().identifier().toString();
         Map<Long, CachedColumn> map = getDimensionMap(dimKey);
         long key = packXZ(worldX, worldZ);
-
-        if (!level.hasChunk(worldX >> 4, worldZ >> 4)) {
-            return map.get(key);
-        }
+        if (!level.hasChunk(worldX >> 4, worldZ >> 4)) return map.get(key);
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int sampleY;
-
-        if (caveSlice) {
-            // Find nearest open air pocket ceiling/floor near player's Y level
-            sampleY = findCaveFloorY(level, worldX, playerY, worldZ, pos);
-        } else {
-            sampleY = level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ) - 1;
-        }
-
-        if (sampleY < level.getMinY()) {
-            return map.get(key);
-        }
+        int sampleY = caveSlice ? findCaveFloorY(level, worldX, playerY, worldZ, pos)
+                : level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ) - 1;
+        if (sampleY < level.getMinY()) return map.get(key);
 
         pos.set(worldX, sampleY, worldZ);
         BlockState state = level.getBlockState(pos);
         MapColor mapColor = state.getMapColor(level, pos);
-
-        if (mapColor == MapColor.NONE) {
-            return map.get(key);
-        }
-
-        CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, caveSlice);
+        if (mapColor == MapColor.NONE) return map.get(key);
+        String biome = level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
+        CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, caveSlice, biome);
         if (!caveSlice) {
             CachedColumn prev = map.put(key, col);
-            if (prev == null || prev.y() != col.y() || prev.rgb() != col.rgb()) {
-                dirty = true;
-            }
+            if (prev == null || prev.y() != col.y() || prev.rgb() != col.rgb() || !prev.biome().equals(col.biome())) dirty = true;
         }
         return col;
     }
@@ -119,44 +100,70 @@ public class WorldCacheManager {
     private int findCaveFloorY(ClientLevel level, int x, int startY, int z, BlockPos.MutableBlockPos pos) {
         int minY = Math.max(level.getMinY(), startY - 16);
         int maxY = Math.min(level.getMaxY() - 1, startY + 12);
-
-        // Search downward from slightly above player for first solid block below an air block
         for (int y = maxY; y >= minY; y--) {
             pos.set(x, y, z);
             BlockState current = level.getBlockState(pos);
             pos.set(x, y + 1, z);
             BlockState above = level.getBlockState(pos);
-            if (!current.isAir() && above.isAir()) {
-                return y;
-            }
+            if (!current.isAir() && above.isAir()) return y;
         }
         return -9999;
     }
 
-    public Collection<CachedColumn> getAllExplored(String dimensionKey) {
-        return getDimensionMap(dimensionKey).values();
-    }
+    public Collection<CachedColumn> getAllExplored(String dimensionKey) { return getDimensionMap(dimensionKey).values(); }
 
-    public void saveAll() {
+    public synchronized void saveAll() {
         if (!dirty) return;
         for (Map.Entry<String, Map<Long, CachedColumn>> entry : dimensionCaches.entrySet()) {
             Path file = getCacheFile(entry.getKey());
             Collection<CachedColumn> cols = entry.getValue().values();
             try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(file)))) {
+                out.writeInt(CACHE_MAGIC);
                 out.writeInt(cols.size());
                 for (CachedColumn c : cols) {
-                    out.writeInt(c.worldX());
-                    out.writeInt(c.worldZ());
-                    out.writeInt(c.y());
-                    out.writeInt(c.rgb());
-                    out.writeBoolean(c.cave());
+                    out.writeInt(c.worldX()); out.writeInt(c.worldZ()); out.writeInt(c.y()); out.writeInt(c.rgb());
+                    out.writeBoolean(c.cave()); out.writeUTF(c.biome() == null ? "unknown" : c.biome());
                 }
             } catch (IOException ignored) {}
         }
         dirty = false;
     }
 
-    public static long packXZ(int x, int z) {
-        return (((long) x) << 32) | (z & 0xFFFFFFFFL);
+    public synchronized Path exportCurrentDimension(String dimensionKey) throws IOException {
+        Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("voxelradar-exports");
+        Files.createDirectories(dir);
+        Path target = dir.resolve(sanitize(currentWorldId + "_" + dimensionKey.replace(':', '_')) + ".vrmap");
+        Map<Long, CachedColumn> map = getDimensionMap(dimensionKey);
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(target)))) {
+            out.writeInt(CACHE_MAGIC); out.writeInt(map.size());
+            for (CachedColumn c : map.values()) {
+                out.writeInt(c.worldX()); out.writeInt(c.worldZ()); out.writeInt(c.y()); out.writeInt(c.rgb());
+                out.writeBoolean(c.cave()); out.writeUTF(c.biome() == null ? "unknown" : c.biome());
+            }
+        }
+        return target;
     }
+
+    public synchronized int importMap(Path source, String dimensionKey) throws IOException {
+        Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
+        int imported = 0;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(source)))) {
+            int header = in.readInt();
+            boolean modern = header == CACHE_MAGIC;
+            int count = modern ? in.readInt() : header;
+            if (count < 0 || count > 20_000_000) throw new IOException("Invalid VoxelRadar map file");
+            for (int i = 0; i < count; i++) {
+                int x=in.readInt(), z=in.readInt(), y=in.readInt(), rgb=in.readInt();
+                boolean cave=in.readBoolean();
+                String biome=modern ? in.readUTF() : "unknown";
+                target.put(packXZ(x,z), new CachedColumn(x,z,y,rgb,cave,biome));
+                imported++;
+            }
+        }
+        dirty = true;
+        saveAll();
+        return imported;
+    }
+
+    public static long packXZ(int x, int z) { return (((long) x) << 32) | (z & 0xFFFFFFFFL); }
 }
