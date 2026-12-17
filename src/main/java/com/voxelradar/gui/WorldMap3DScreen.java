@@ -947,6 +947,9 @@ public class WorldMap3DScreen extends Screen {
             rotationDeg = mapCamera.yaw();
             return true;
         }
+        // Detached mode uses WASD for translation; do not let the legacy
+        // drag-to-pan handler desynchronize the viewport from MapCamera.
+        if (detachedCamera && event.button() == 0) return true;
         if (event.button() == 0) {
             float rad = (float) Math.toRadians(-rotationDeg);
             float cos = Mth.cos(rad);
