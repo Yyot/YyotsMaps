@@ -320,45 +320,76 @@ public class WorldMap3DScreen extends Screen {
                 return;
             }
             int x = mc.player.getBlockX(), y = mc.player.getBlockY(), z = mc.player.getBlockZ();
-            var regionFile = directory.get().resolve("r." + Math.floorDiv(Math.floorDiv(x, 16), 32)
-                    + "." + Math.floorDiv(Math.floorDiv(z, 16), 32) + ".mca");
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Reading exact saved block palettes and block entities..."));
+            String dimension = selectedDimension;
+            var bounds = new AnvilRegionReader.BlockBounds(x - 24, y - 64, z - 24, x + 24, y + 48, z + 24);
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Loading exact saved blocks and spawner data into the 3D explorer..."));
             java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                 try {
-                    var chunks = AnvilRegionReader.readDetailedRegion(regionFile);
-                    int blockCount = 0;
+                    List<AnvilRegionReader.DetailedChunk> chunks = new ArrayList<>();
+                    int minRegionX = Math.floorDiv(bounds.minX(), 512);
+                    int maxRegionX = Math.floorDiv(bounds.maxX(), 512);
+                    int minRegionZ = Math.floorDiv(bounds.minZ(), 512);
+                    int maxRegionZ = Math.floorDiv(bounds.maxZ(), 512);
+                    for (int rx = minRegionX; rx <= maxRegionX; rx++) {
+                        for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
+                            var regionFile = directory.get().resolve("r." + rx + "." + rz + ".mca");
+                            if (java.nio.file.Files.isRegularFile(regionFile))
+                                chunks.addAll(AnvilRegionReader.readDetailedRegion(regionFile, bounds));
+                        }
+                    }
+                    List<WorldExplorerSampler.BlockColumn> display = new ArrayList<>();
+                    List<WorldExplorerSampler.Spawner> poi = new ArrayList<>();
                     java.util.Set<String> blockTypes = new java.util.TreeSet<>();
-                    List<String> spawners = new ArrayList<>();
                     for (var chunk : chunks) {
                         for (var block : chunk.blocks()) {
-                            if (Math.abs(block.x() - x) <= 64 && Math.abs(block.z() - z) <= 64
-                                    && Math.abs(block.y() - y) <= 96) {
-                                blockCount++;
-                                if (blockTypes.size() < 24) blockTypes.add(block.blockId());
-                            }
+                            String path = block.blockId().substring(block.blockId().indexOf(':') + 1);
+                            display.add(new WorldExplorerSampler.BlockColumn(block.x(), block.y(), block.z(),
+                                    savedBlockColor(block.blockId()), block.blockId(),
+                                    path.contains("leaves"), path.contains("log") || path.contains("stem"),
+                                    path.contains("water")));
+                            if (blockTypes.size() < 32) blockTypes.add(block.blockId());
                         }
                         for (var entity : chunk.blockEntities()) {
-                            if (entity.type().contains("spawner")
-                                    && Math.abs(entity.x() - x) <= 128 && Math.abs(entity.z() - z) <= 128) {
-                                spawners.add(entity.x() + " " + entity.y() + " " + entity.z() + ": " + entity.mobId());
+                            if (entity.type().contains("spawner")) {
+                                poi.add(new WorldExplorerSampler.Spawner(entity.x(), entity.y(), entity.z(),
+                                        "minecraft:spawner", entity.mobId()));
                             }
                         }
                     }
-                    String nearest = spawners.isEmpty() ? "No spawner block entities found in this region."
-                            : String.join(" | ", spawners.subList(0, Math.min(3, spawners.size())));
-                    String types = blockTypes.isEmpty() ? "No block palette entries in range."
-                            : "Block IDs: " + String.join(", ", blockTypes.stream().limit(6).toList());
-                    return "Read " + blockCount + " exact saved blocks within 64 blocks. " + types + ". Spawners: " + nearest;
+                    String mobs = poi.isEmpty() ? "none found" : poi.stream().limit(5)
+                            .map(p -> p.mobId() + " @ " + p.x() + " " + p.y() + " " + p.z())
+                            .collect(java.util.stream.Collectors.joining(" | "));
+                    String types = String.join(", ", blockTypes.stream().limit(6).toList());
+                    var snapshot = new WorldExplorerSampler.Snapshot(display, poi, display.size(), 0,
+                            bounds.minY(), bounds.maxY());
+                    return new Object[]{snapshot, mobs, types, dimension, x, z, y};
                 } catch (Exception ex) {
                     throw new java.util.concurrent.CompletionException(ex);
                 }
-            }).whenComplete((summary, error) -> mc.execute(() -> {
+            }).whenComplete((result, error) -> mc.execute(() -> {
                 if (mc.player == null) return;
                 if (error != null) {
                     Throwable cause = error.getCause() == null ? error : error.getCause();
                     mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Saved-region inspection failed: " + cause.getMessage()));
                 } else {
-                    mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] " + summary));
+                    Object[] values = (Object[]) result;
+                    var snapshot = (WorldExplorerSampler.Snapshot) values[0];
+                    detailSnapshot = snapshot;
+                    detailSnapshotAt = System.nanoTime();
+                    detailMeshLod = desiredDetailLod();
+                    detailSections = buildDetailSections(snapshot, (String) values[3], detailMeshLod);
+                    detailCenterX = (int) values[4];
+                    detailCenterZ = (int) values[5];
+                    detailCutY = (int) values[6] + 48;
+                    detailDepth = 128;
+                    seedPreviewActive = true;
+                    seedPreviewDimension = (String) values[3];
+                    showLiveBlocks = true;
+                    flatTopDown = false;
+                    zoom = Math.max(zoom, 7.0f);
+                    mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Loaded " + snapshot.columns().size()
+                            + " exact saved blocks. Types: " + values[2]));
+                    mc.player.sendOverlayMessage(Component.literal("§d[VoxelRadar] Saved spawners: " + values[1]));
                 }
             }));
         }).bounds(12, 208, 166, 20).build());
@@ -883,6 +914,19 @@ public class WorldMap3DScreen extends Screen {
         return 0xFF7D9B68;
     }
 
+
+    private static int savedBlockColor(String blockId) {
+        String id = blockId == null ? "" : blockId.toLowerCase(java.util.Locale.ROOT);
+        if (id.contains("water") || id.contains("bubble_column")) return 0xFF397CA8;
+        if (id.contains("leaves") || id.contains("moss") || id.contains("grass") || id.contains("fern")) return 0xFF5C984F;
+        if (id.contains("log") || id.contains("stem") || id.contains("hyphae") || id.contains("planks")) return 0xFF9B7448;
+        if (id.contains("sand") || id.contains("sandstone")) return 0xFFD5BE82;
+        if (id.contains("snow") || id.contains("ice")) return 0xFFB9D9E8;
+        if (id.contains("ore") || id.contains("ancient_debris")) return 0xFF9A8B83;
+        if (id.contains("deepslate") || id.contains("stone") || id.contains("tuff")) return 0xFF777D82;
+        if (id.contains("lava") || id.contains("magma")) return 0xFFD96B32;
+        return 0xFF8C8C86;
+    }
 
     private int desiredDetailLod() {
         return zoom < 9.0f ? 4 : zoom < 13.0f ? 2 : 1;
