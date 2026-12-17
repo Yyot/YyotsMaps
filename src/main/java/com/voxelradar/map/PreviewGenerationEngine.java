@@ -69,6 +69,7 @@ public final class PreviewGenerationEngine {
         return List.copyOf(result);
     }
 
+    public static java.util.concurrent.Executor executor() { return EXECUTOR; }
     public static int workerCount() { return WORKERS; }
     public static int queuedTasks() { return EXECUTOR.getQueue().size(); }
     public static void shutdown() { EXECUTOR.shutdown(); }
