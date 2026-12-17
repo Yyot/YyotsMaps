@@ -30,11 +30,15 @@ Open the full-screen map with `M`, then select **Find**. Choose a structure or b
 ## Default Keybinds
 | Key | Action |
 | :--- | :--- |
-| **`M`** | Open Full-Screen 3D World Map |
+| **`M`** | Open Full-Screen 3D World Map; while open, toggle detached free-fly camera |
 | **`B`** | Quick-Create Waypoint at Current Position |
 | **`U`** | Open Waypoint Manager & Teleport Menu |
 | **`Z`** | Cycle Minimap Zoom Level |
 | **`C`** | Toggle Cave Mode (Auto / Forced On / Off) |
+
+### Detached map camera
+
+Open the full-screen map with `M`, then press `M` again to detach or reattach the map camera. While detached, use `W/A/S/D` to fly, `Space` / `Left Shift` to move vertically, right-mouse drag to look around, and the scroll wheel to zoom. Press `Escape` to reattach. This camera moves only the map viewport; it does not move or rotate the player or replace Minecraft's first-person camera.
 
 ## Build & Run
 1. Install Java 25 and Gradle 9.8.0. Generate the project wrapper once, then build with it:
