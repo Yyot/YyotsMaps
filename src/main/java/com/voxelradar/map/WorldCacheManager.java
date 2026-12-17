@@ -320,6 +320,20 @@ public class WorldCacheManager {
         return (int) Math.min(Integer.MAX_VALUE, imported);
     }
 
+    /** Stores a native world-generator biome sample as a coarse map patch. */
+    public void cacheSeedBiomePatch(String dimensionKey, int originX, int originZ, int step, String biome) {
+        if (step < 1 || step > 16) return;
+        Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
+        int color = approximateBiomeColor(biome);
+        for (int dx = 0; dx < step; dx++) {
+            for (int dz = 0; dz < step; dz++) {
+                int x = originX + dx, z = originZ + dz;
+                putColumn(dimensionKey, target, new CachedColumn(x, z, 64, color, false, biome));
+                markDirty(dimensionKey, x, z);
+            }
+        }
+    }
+
     private static int approximateBiomeColor(String biome) {
         String id = biome == null ? "" : biome.toLowerCase(Locale.ROOT);
         if (id.contains("ocean") || id.contains("river")) return 0xFF356B9A;
