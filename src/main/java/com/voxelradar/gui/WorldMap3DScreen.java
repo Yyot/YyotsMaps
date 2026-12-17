@@ -705,7 +705,7 @@ public class WorldMap3DScreen extends Screen {
                             hoveredWorldX = spawner.x();
                             hoveredWorldY = spawner.y();
                             hoveredWorldZ = spawner.z();
-                            hoveredBlockId = spawner.blockId();
+                            hoveredBlockId = spawner.blockId() + (spawner.mobId().equals("unknown") ? "" : " → " + spawner.mobId());
                         }
                     }
                 }
