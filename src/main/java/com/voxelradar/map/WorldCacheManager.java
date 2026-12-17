@@ -39,7 +39,7 @@ public class WorldCacheManager {
         ServerData server = client.getCurrentServer();
         if (server != null) {
             String levelName = client.level == null ? "" : client.level.getLevelData().getLevelName();
-            return "mp_" + sanitize(server.ip + "_" + levelName);
+            return "mp_" + sanitize(server.ip + "_" + server.name + "_" + levelName);
         }
         return "local_world";
     }
