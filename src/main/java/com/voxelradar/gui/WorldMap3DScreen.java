@@ -1,6 +1,7 @@
 package com.voxelradar.gui;
 
 import com.voxelradar.map.CachedColumn;
+import com.voxelradar.gui.MinimapSettingsScreen;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.seed.SeedWorldInfo;
 import com.voxelradar.seed.SlimeChunkFinder;
@@ -320,6 +321,9 @@ public class WorldMap3DScreen extends Screen {
         };
 
         if (activeTab == 1) {
+        this.addRenderableWidget(Button.builder(Component.literal("Minimap Settings"), btn ->
+                mc.setScreenAndShow(new MinimapSettingsScreen(this)))
+                .bounds(12, 184, 166, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
