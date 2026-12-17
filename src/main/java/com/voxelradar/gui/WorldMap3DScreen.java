@@ -494,12 +494,28 @@ public class WorldMap3DScreen extends Screen {
             }
             String targetDimension = selectedDimension;
             BlockPos origin = mc.player.blockPosition();
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Searching native structure placements..."));
+            OptionalLong structureSeed = SeedWorldInfo.getPreviewSeed();
+            if (structureSeed.isEmpty()) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No preview seed is available. Set it with the Data tab seed-file button."));
+                return;
+            }
+            long seedValue = structureSeed.getAsLong();
+            var dimensionKey = switch (targetDimension) {
+                case "minecraft:the_nether" -> Level.NETHER;
+                case "minecraft:the_end" -> Level.END;
+                default -> Level.OVERWORLD;
+            };
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Scanning seed-based structure placements (candidates, not generated chunks)..."));
             server.execute(() -> {
                 try {
-                    int found = com.voxelradar.seed.SeedStructureFinder.findNearestForTags(server, targetDimension, origin, waypointManager);
+                    var targetLevel = server.getLevel(dimensionKey);
+                    if (targetLevel == null) throw new IllegalStateException("Selected dimension is not available");
+                    int found = com.voxelradar.seed.SeedStructureFinder.findSeedCandidates(
+                            targetLevel, seedValue, origin, 48, waypointManager);
                     mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added " + found + " native structure locations as map pins."));
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added "
+                                + found + " potential structure placements for seed " + seedValue
+                                + " as map pins. Candidates still require biome/start validation."));
                     });
                 } catch (Exception ex) {
                     mc.execute(() -> {
