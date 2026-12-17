@@ -8,21 +8,21 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 /** GPU-backed 256x256 map images, regenerated only when a region changes. */
 public final class MapRegionTextureCache {
-    private static final Map<String, Entry> TEXTURES = new ConcurrentHashMap<>();
+    private static final Map<String, Entry> TEXTURES = new LinkedHashMap<>(128, 0.75f, true);
+    private static final int MAX_GPU_TILES = 64;
 
     private record Entry(long revision, boolean biomeOverlay, Identifier id) {}
 
     private MapRegionTextureCache() {}
 
-    public static Identifier getTexture(String dimension, int regionX, int regionZ,
+    public static synchronized Identifier getTexture(String dimension, int regionX, int regionZ,
                                          long revision, boolean biomeOverlay,
                                          Collection<CachedColumn> columns) {
         String key = dimension + "|" + regionX + "|" + regionZ;
@@ -32,23 +32,27 @@ public final class MapRegionTextureCache {
         Minecraft client = Minecraft.getInstance();
         if (cached != null) client.getTextureManager().release(cached.id);
 
-        NativeImage image = new NativeImage(256, 256, false);
-        image.fillRect(0, 0, 256, 256, 0x00000000);
+        int[] pixels = new int[256 * 256];
         for (CachedColumn column : columns) {
             int x = Math.floorMod(column.worldX(), 256);
             int z = Math.floorMod(column.worldZ(), 256);
             int rgb = biomeOverlay ? biomeColor(column.biome()) : column.rgb();
-            image.setPixel(x, z, 0xFF000000 | (rgb & 0x00FFFFFF));
+            pixels[z * 256 + x] = 0xFF000000 | (rgb & 0x00FFFFFF);
         }
 
         Identifier id = Identifier.fromNamespaceAndPath("voxelradar3d",
                 "map_tiles/" + sanitize(dimension) + "_" + regionX + "_" + regionZ + "_" + revision + (biomeOverlay ? "_biome" : ""));
-        client.getTextureManager().registerProvider(id, new RegionImageProvider(image));
+        client.getTextureManager().registerProvider(id, new RegionImageProvider(pixels));
         TEXTURES.put(key, new Entry(revision, biomeOverlay, id));
+        while (TEXTURES.size() > MAX_GPU_TILES) {
+            String oldestKey = TEXTURES.keySet().iterator().next();
+            Entry oldest = TEXTURES.remove(oldestKey);
+            client.getTextureManager().release(oldest.id);
+        }
         return id;
     }
 
-    public static void releaseAll() {
+    public static synchronized void releaseAll() {
         Minecraft client = Minecraft.getInstance();
         for (Entry entry : TEXTURES.values()) client.getTextureManager().release(entry.id);
         TEXTURES.clear();
@@ -81,10 +85,14 @@ public final class MapRegionTextureCache {
         return 0xFF7D9B68;
     }
 
-    private record RegionImageProvider(NativeImage image)
+    private record RegionImageProvider(int[] pixels)
             implements TextureProvider<TextureContents, TextureResources> {
         @Override
         public TextureContents prepareState(ResourceManager resourceManager, Identifier identifier) {
+            NativeImage image = new NativeImage(256, 256, false);
+            for (int z = 0; z < 256; z++) {
+                for (int x = 0; x < 256; x++) image.setPixel(x, z, pixels[z * 256 + x]);
+            }
             return new TextureContents(image, null);
         }
 
