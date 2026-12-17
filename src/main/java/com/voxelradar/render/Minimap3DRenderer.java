@@ -173,7 +173,7 @@ public class Minimap3DRenderer {
             int north = neighborHeight(heightLookup, col.dx, col.dz - 1, col.dy);
             int south = neighborHeight(heightLookup, col.dx, col.dz + 1, col.dy);
             float relief = 1.0f + (west - east) * 0.035f + (north - south) * 0.035f;
-            relief = Mth.clamp(relief, 0.68f, 1.32f);
+            relief = Math.max(0.68f, Math.min(1.32f, relief));
             int shaded = shade(col.color, relief);
 
             // Subtle elevation bands add readable contour detail on broad, flat slopes.
