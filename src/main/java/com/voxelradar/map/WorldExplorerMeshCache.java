@@ -24,7 +24,11 @@ public final class WorldExplorerMeshCache {
 
     private WorldExplorerMeshCache() {}
 
-    public record Block(int x, int y, int z, int color, String blockId, boolean opaque) {}
+    public record Block(int x, int y, int z, int color, String blockId, String stateKey, boolean opaque) {
+        public Block(int x, int y, int z, int color, String blockId, boolean opaque) {
+            this(x, y, z, color, blockId, blockId, opaque);
+        }
+    }
     public record Vertex(float x, float y, float z, int color, float nx, float ny, float nz) {}
     public record Mesh(List<Vertex> vertices, int blockCount, int faceCount, int lod,
                        List<Block> sourceBlocks) {
