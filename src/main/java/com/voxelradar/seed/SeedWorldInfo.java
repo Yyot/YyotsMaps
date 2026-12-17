@@ -16,6 +16,15 @@ public final class SeedWorldInfo {
         OptionalLong integrated = getIntegratedWorldSeed();
         if (integrated.isPresent()) return integrated;
         Path file = manualSeedFile();
+        OptionalLong configured = readSeedFile(file);
+        if (configured.isPresent()) return configured;
+        // Backward compatibility: migrate users' former global manual seed as a fallback.
+        Path legacy = Minecraft.getInstance().gameDirectory.toPath().resolve("config")
+                .resolve("voxelradar3d").resolve("manual-seed.txt");
+        return file.equals(legacy) ? OptionalLong.empty() : readSeedFile(legacy);
+    }
+
+    private static OptionalLong readSeedFile(Path file) {
         try {
             if (!Files.exists(file)) return OptionalLong.empty();
             for (String line : Files.readAllLines(file)) {
@@ -41,8 +50,17 @@ public final class SeedWorldInfo {
     }
 
     public static Path manualSeedFile() {
-        return Minecraft.getInstance().gameDirectory.toPath().resolve("config")
-                .resolve("voxelradar3d").resolve("manual-seed.txt");
+        Minecraft client = Minecraft.getInstance();
+        String identity = "local_world";
+        if (client.getSingleplayerServer() != null) {
+            identity = "singleplayer_" + client.getSingleplayerServer().getWorldData().getLevelName();
+        } else if (client.getCurrentServer() != null) {
+            String levelName = client.level == null ? "unknown_world" : client.level.getLevelData().getLevelName();
+            identity = client.getCurrentServer().ip + "_" + levelName;
+        }
+        String safe = identity.replaceAll("[^a-zA-Z0-9._-]", "_");
+        return client.gameDirectory.toPath().resolve("config").resolve("voxelradar3d")
+                .resolve("seeds").resolve(safe + ".txt");
     }
 
     /** Resolve the active singleplayer save root without opening or changing its files. */
