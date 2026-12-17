@@ -10,7 +10,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.material.MapColor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,11 +77,8 @@ public final class SeedTerrainSampler {
                         BlockState state = column.getBlock(y);
                         if (state == null || state.isAir()) continue;
                         pos.set(x, y, z);
-                        MapColor mapColor = state.getMapColor(null, pos);
-                        int color = mapColor == MapColor.NONE
-                                ? fallbackColor(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath())
-                                : 0xFF000000 | (mapColor.col & 0xFFFFFF);
                         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                        int color = fallbackColor(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath());
                         blocks.add(new TerrainBlock(x, y, z, color, id));
                     }
                 }
@@ -97,7 +93,7 @@ public final class SeedTerrainSampler {
         if (id.contains("water")) return 0xFF397CA8;
         if (id.contains("lava") || id.contains("magma")) return 0xFFD96B32;
         if (id.contains("grass") || id.contains("leaves") || id.contains("moss")) return 0xFF5C984F;
-        if (id.contains("sand") || id.contains(" sandstone")) return 0xFFD5BE82;
+        if (id.contains("sand") || id.contains("sandstone")) return 0xFFD5BE82;
         if (id.contains("snow") || id.contains("ice")) return 0xFFB9D9E8;
         if (id.contains("deepslate")) return 0xFF555B63;
         if (id.contains("stone") || id.contains("tuff")) return 0xFF777D82;
