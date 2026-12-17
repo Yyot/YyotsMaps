@@ -410,7 +410,8 @@ public class WorldMap3DScreen extends Screen {
         int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
         if (!flatTopDown) {
-            for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ)) {
+            int detailStride = zoom < 1.5f ? 4 : zoom < 2.5f ? 2 : 1;
+            for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ, detailStride)) {
                 double dx = col.worldX() - cameraX;
                 double dz = col.worldZ() - cameraZ;
                 float rx = (float) (dx * cos - dz * sin);
