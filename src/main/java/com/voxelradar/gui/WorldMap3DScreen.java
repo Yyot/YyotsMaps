@@ -2,6 +2,8 @@ package com.voxelradar.gui;
 
 import com.voxelradar.map.CachedColumn;
 import com.voxelradar.map.WorldCacheManager;
+import com.voxelradar.seed.SeedWorldInfo;
+import com.voxelradar.seed.SlimeChunkFinder;
 import com.voxelradar.waypoint.Waypoint;
 import com.voxelradar.waypoint.WaypointManager;
 import net.minecraft.client.Minecraft;
@@ -15,6 +17,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.OptionalLong;
 
 public class WorldMap3DScreen extends Screen {
 
@@ -31,6 +34,7 @@ public class WorldMap3DScreen extends Screen {
     private int hoveredWorldZ = 0;
     private long lastClickTime = 0;
     private boolean showWaypoints = true;
+    private boolean showSlimeChunks = false;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -88,6 +92,17 @@ public class WorldMap3DScreen extends Screen {
             mc.keyboardHandler.setClipboard(hoveredWorldX + " " + (hoveredWorldY + 1) + " " + hoveredWorldZ);
             if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Cursor coordinates copied"));
         }).bounds(599, 12, 100, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
+            OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
+            if (seed.isEmpty()) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                        "§e[VoxelRadar] Seed prediction is available in singleplayer worlds only."));
+                return;
+            }
+            showSlimeChunks = !showSlimeChunks;
+            btn.setMessage(Component.literal(showSlimeChunks ? "Slime: ON" : "Slime: OFF"));
+        }).bounds(705, 12, 90, 20).build());
     }
 
     @Override
@@ -146,6 +161,34 @@ public class WorldMap3DScreen extends Screen {
                 hoveredWorldX = tile.col.worldX();
                 hoveredWorldY = tile.col.y();
                 hoveredWorldZ = tile.col.worldZ();
+            }
+        }
+
+        // Seed-predicted Java slime chunks. This overlay is available only when
+        // the integrated singleplayer server exposes the world seed.
+        if (showSlimeChunks) {
+            OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
+            if (seed.isPresent()) {
+                int minChunkX = Math.floorDiv((int) Math.floor(cameraX - viewRadiusBlocks), 16);
+                int maxChunkX = Math.floorDiv((int) Math.ceil(cameraX + viewRadiusBlocks), 16);
+                int minChunkZ = Math.floorDiv((int) Math.floor(cameraZ - viewRadiusBlocks), 16);
+                int maxChunkZ = Math.floorDiv((int) Math.ceil(cameraZ + viewRadiusBlocks), 16);
+                for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+                    for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                        if (!SlimeChunkFinder.isSlimeChunk(seed.getAsLong(), chunkX, chunkZ)) continue;
+                        double blockX = chunkX * 16.0 + 8.0;
+                        double blockZ = chunkZ * 16.0 + 8.0;
+                        double dx = blockX - cameraX;
+                        double dz = blockZ - cameraZ;
+                        float rx = (float) (dx * cos - dz * sin);
+                        float rz = (float) (dx * sin + dz * cos);
+                        int sx = centerX + Math.round((rx - rz) * zoom);
+                        int sy = centerY + Math.round((rx + rz) * 0.5f * zoom);
+                        int marker = Math.max(3, Math.round(5 * zoom / 3.0f));
+                        graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, 0xAA35E66B);
+                        graphics.fill(sx - marker + 1, sy - marker + 1, sx + marker - 1, sy + marker - 1, 0x6635E66B);
+                    }
+                }
             }
         }
 
