@@ -2,7 +2,7 @@ name: Build Mod (MC 26.4)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'feature/**' ]
   pull_request:
     branches: [ main ]
 

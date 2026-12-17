@@ -8,8 +8,13 @@ public class Waypoint {
     private int color;
     private String dimension;
     private boolean enabled;
+    private String group;
 
     public Waypoint(String name, int x, int y, int z, int color, String dimension, boolean enabled) {
+        this(name, x, y, z, color, dimension, enabled, "Default");
+    }
+
+    public Waypoint(String name, int x, int y, int z, int color, String dimension, boolean enabled, String group) {
         this.name = name;
         this.x = x;
         this.y = y;
@@ -17,6 +22,7 @@ public class Waypoint {
         this.color = color;
         this.dimension = dimension;
         this.enabled = enabled;
+        this.group = group == null || group.isBlank() ? "Default" : group;
     }
 
     public String getName() { return name; }
@@ -30,6 +36,8 @@ public class Waypoint {
     public int getColor() { return color; }
     public void setColor(int color) { this.color = color; }
     public String getDimension() { return dimension; }
+    public String getGroup() { return group == null || group.isBlank() ? "Default" : group; }
+    public void setGroup(String group) { this.group = group == null || group.isBlank() ? "Default" : group; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
 }

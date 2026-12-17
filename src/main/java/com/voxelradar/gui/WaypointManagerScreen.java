@@ -21,6 +21,7 @@ public class WaypointManagerScreen extends Screen {
     private EditBox yInput;
     private EditBox zInput;
     private EditBox tpCmdInput;
+    private EditBox groupInput;
 
     public WaypointManagerScreen(WaypointManager waypointManager, Screen parent) {
         super(Component.literal("VoxelRadar 3D — Waypoints & Teleport"));
@@ -61,21 +62,26 @@ public class WaypointManagerScreen extends Screen {
                 int x = Integer.parseInt(xInput.getValue().trim());
                 int y = Integer.parseInt(yInput.getValue().trim());
                 int z = Integer.parseInt(zInput.getValue().trim());
-                String dim = mc.level.dimension().location().toString();
+                String dim = mc.level.dimension().identifier().toString();
                 int idx = waypointManager.getAllWaypoints().size() + 1;
-                waypointManager.addWaypoint(new Waypoint(name, x, y, z, WaypointManager.pickColor(idx), dim, true));
+                String group = groupInput.getValue().isBlank() ? "Default" : groupInput.getValue().trim();
+                waypointManager.addWaypoint(new Waypoint(name, x, y, z, WaypointManager.pickColor(idx), dim, true, group));
                 this.rebuildWidgets();
             } catch (NumberFormatException ignored) {}
         }).bounds(startX + 295, topY, 55, 20).build());
 
+        groupInput = new EditBox(this.font, startX, topY + 25, 180, 20, Component.literal("Group"));
+        groupInput.setValue("Default");
+        this.addRenderableWidget(groupInput);
+
         this.addRenderableWidget(Button.builder(Component.literal("Done"), btn -> {
             waypointManager.setTeleportCommandTemplate(tpCmdInput.getValue());
-            mc.setScreen(parent);
+            mc.setScreenAndShow(parent);
         }).bounds(startX + 355, topY, 65, 20).build());
 
         // Waypoint List Rows
         List<Waypoint> all = waypointManager.getAllWaypoints();
-        int rowY = 62;
+        int rowY = 88;
         for (int i = 0; i < Math.min(all.size(), 9); i++) {
             Waypoint wp = all.get(i);
             int currentRowY = rowY + (i * 24);
@@ -93,14 +99,18 @@ public class WaypointManagerScreen extends Screen {
                 if (mc.player != null) {
                     waypointManager.teleportTo(mc.player, wp.getX(), wp.getY(), wp.getZ());
                 }
-                mc.setScreen(null);
-            }).bounds(startX + 271, currentRowY, 75, 20).build());
+                mc.setScreenAndShow(null);
+            }).bounds(startX + 271, currentRowY, 65, 20).build());
+
+            this.addRenderableWidget(Button.builder(Component.literal("Share"), btn -> {
+                if (mc.player != null) waypointManager.shareWaypoint(mc.player, wp);
+            }).bounds(startX + 341, currentRowY, 52, 20).build());
 
             // Delete Button
             this.addRenderableWidget(Button.builder(Component.literal("Delete"), btn -> {
                 waypointManager.removeWaypoint(wp);
                 this.rebuildWidgets();
-            }).bounds(startX + 351, currentRowY, 69, 20).build());
+            }).bounds(startX + 398, currentRowY, 52, 20).build());
         }
 
         // Teleport Command Format Footer Input
@@ -110,7 +120,7 @@ public class WaypointManagerScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xDD0D1017);
         graphics.centeredText(this.font, this.title, this.width / 2, 10, 0xFFFFFFFF);
 
@@ -124,11 +134,11 @@ public class WaypointManagerScreen extends Screen {
 
             graphics.fill(startX, currentRowY + 4, startX + 12, currentRowY + 16, wp.getColor());
             String label = String.format("%s (%d, %d, %d)", wp.getName(), wp.getX(), wp.getY(), wp.getZ());
-            graphics.text(this.font, label, startX + 18, currentRowY + 6, 0xFFEAEAEA);
+            graphics.text(this.font, label + "  [" + wp.getGroup() + "]", startX + 18, currentRowY + 6, 0xFFEAEAEA);
         }
 
         graphics.text(this.font, "TP Command Format:", startX, this.height - 24, 0xFF9AA5B4);
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     @Override

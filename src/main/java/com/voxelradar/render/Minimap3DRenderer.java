@@ -1,5 +1,6 @@
 package com.voxelradar.render;
 
+import com.voxelradar.config.MinimapSettings;
 import com.voxelradar.map.CachedColumn;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.waypoint.Waypoint;
@@ -8,222 +9,253 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
+/** Top-down minimap with stable roof-triggered cave slices and height-aware radar. */
 public class Minimap3DRenderer {
-
+    private static final int PADDING = 12;
+    private static final int[] RADII = {8, 12, 16, 24, 32, 40};
     private final WorldCacheManager cacheManager;
     private final WaypointManager waypointManager;
+    private int zoomIndex = 3;
+    private int caveModeSetting = 0; // 0 auto, 1 on, 2 off
+    private boolean activeCaveMode;
+    private boolean pendingCaveMode;
+    private long pendingCaveSince = Long.MIN_VALUE;
+    private long lastModeToggle = Long.MIN_VALUE;
+    private final List<RenderColumn> columns = new ArrayList<>();
+    private final List<RadarBlip> radar = new ArrayList<>();
 
-    private static final int MAP_SIZE = 136;
-    private static final int PADDING = 12;
-    private static final int[] ZOOM_RADII = {18, 26, 36};
-    private static final float[] ZOOM_SCALES = {2.9f, 2.1f, 1.55f};
-
-    private int zoomIndex = 1;
-    private int caveModeSetting = 0; // 0 = Auto, 1 = Forced On, 2 = Off
-    private boolean activeCaveMode = false;
-
-    private final List<RenderColumn> activeColumns = new ArrayList<>();
-    private final List<RadarBlip> radarBlips = new ArrayList<>();
-
-    private record RenderColumn(int dx, int dz, int dy, int topColor, int leftColor, int rightColor) {}
-    private record RadarBlip(double dx, double dz, int color, boolean isPlayer) {}
+    private record RenderColumn(int dx, int dz, int dy, int color) {}
+    private record RadarBlip(double dx, double dz, double dy, int color, boolean player) {}
 
     public Minimap3DRenderer(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         this.cacheManager = cacheManager;
         this.waypointManager = waypointManager;
     }
 
-    public void cycleZoom() {
-        zoomIndex = (zoomIndex + 1) % ZOOM_RADII.length;
-    }
+    public void cycleZoom() { zoomIndex = (zoomIndex + 1) % RADII.length; }
 
     public String cycleCaveMode() {
         caveModeSetting = (caveModeSetting + 1) % 3;
+        pendingCaveSince = Long.MIN_VALUE;
         return switch (caveModeSetting) {
-            case 1 -> "ON";
-            case 2 -> "OFF";
+            case 1 -> { activeCaveMode = true; yield "ON"; }
+            case 2 -> { activeCaveMode = false; yield "OFF"; }
             default -> "AUTO";
         };
     }
 
     public void updateScan(ClientLevel level, LocalPlayer player) {
-        activeColumns.clear();
-        radarBlips.clear();
-
-        int px = player.getBlockX();
-        int py = player.getBlockY();
-        int pz = player.getBlockZ();
-
-        // Determine cave mode automatically (like Xaero's)
+        int px = player.getBlockX(), py = player.getBlockY(), pz = player.getBlockZ();
+        long gameTime = level.getGameTime();
+        boolean roofDetected = cacheManager.hasCaveRoof(level, px, py, pz, MinimapSettings.caveRoofSize);
+        boolean autoCandidate = roofDetected;
         if (caveModeSetting == 1) {
             activeCaveMode = true;
         } else if (caveModeSetting == 2) {
             activeCaveMode = false;
+        } else if (autoCandidate != activeCaveMode) {
+            if (pendingCaveSince == Long.MIN_VALUE || pendingCaveMode != autoCandidate) {
+                pendingCaveMode = autoCandidate;
+                pendingCaveSince = gameTime;
+            } else if (gameTime - pendingCaveSince >= MinimapSettings.caveToggleDelayTicks
+                    && (lastModeToggle == Long.MIN_VALUE
+                    || gameTime - lastModeToggle >= MinimapSettings.caveToggleDelayTicks)) {
+                activeCaveMode = autoCandidate;
+                lastModeToggle = gameTime;
+                pendingCaveSince = Long.MIN_VALUE;
+            }
         } else {
-            BlockPos headPos = player.blockPosition().above();
-            int skyLight = level.getBrightness(LightLayer.SKY, headPos);
-            int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, px, pz);
-            activeCaveMode = (skyLight == 0 && py < surfaceY - 4);
+            pendingCaveSince = Long.MIN_VALUE;
         }
 
-        int radius = ZOOM_RADII[zoomIndex];
-
+        columns.clear();
+        int radius = effectiveBlockRadius();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 if (dx * dx + dz * dz > radius * radius) continue;
-
-                int worldX = px + dx;
-                int worldZ = pz + dz;
-
-                CachedColumn col = cacheManager.sampleAndCacheColumn(level, worldX, worldZ, py, activeCaveMode);
+                CachedColumn col = cacheManager.sampleAndCacheColumn(level, px + dx, pz + dz, py,
+                        activeCaveMode, MinimapSettings.caveDepth);
                 if (col == null) continue;
-
-                int dy = Mth.clamp(col.y() - py, -16, 20);
-                int topColor = applyShade(col.rgb(), activeCaveMode ? 0.92f : 1.06f);
-                int leftColor = applyShade(col.rgb(), 0.78f);
-                int rightColor = applyShade(col.rgb(), 0.58f);
-
-                activeColumns.add(new RenderColumn(dx, dz, dy, topColor, leftColor, rightColor));
+                int delta = col.y() - py;
+                int color = col.rgb();
+                if (activeCaveMode) {
+                    // Legible cave lighting: near-level floors stay bright; other layers recede.
+                    float shade = delta > 3 ? 0.42f : delta < -24 ? 0.48f : delta < -12 ? 0.68f : 1.0f;
+                    color = shade(color, shade);
+                }
+                columns.add(new RenderColumn(dx, dz, delta, color));
             }
         }
 
-        // Scan nearby entities for radar blips
+        radar.clear();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity == player || !(entity instanceof LivingEntity)) continue;
-            double dx = entity.getX() - player.getX();
-            double dz = entity.getZ() - player.getZ();
-            if (dx * dx + dz * dz > radius * radius) continue;
-
-            int blipColor;
-            boolean isPlayer = false;
+            double dx = entity.getX() - player.getX(), dz = entity.getZ() - player.getZ();
+            double dy = entity.getY() - player.getY();
+            if (dx * dx + dz * dz > radius * radius
+                    || Math.abs(dy) > MinimapSettings.radarVerticalRange) continue;
             if (entity instanceof Player) {
-                blipColor = 0xFFFFFFFF; // White for players
-                isPlayer = true;
+                if (MinimapSettings.radarPlayers) radar.add(new RadarBlip(dx, dz, dy, 0xFFFFFFFF, true));
             } else if (entity instanceof Enemy) {
-                blipColor = 0xFFFF3B30; // Red for hostile mobs
-            } else {
-                blipColor = 0xFFFFCC00; // Yellow for passive/neutral mobs
+                if (MinimapSettings.radarHostile) radar.add(new RadarBlip(dx, dz, dy, 0xFFFF4545, false));
+            } else if (MinimapSettings.radarPassive) {
+                radar.add(new RadarBlip(dx, dz, dy, 0xFFFFD45A, false));
             }
-            radarBlips.add(new RadarBlip(dx, dz, blipColor, isPlayer));
         }
+    }
+
+    private int effectiveBlockRadius() {
+        int radius = RADII[zoomIndex];
+        return activeCaveMode && MinimapSettings.caveZoom ? Math.max(8, radius * 2 / 3) : radius;
     }
 
     public void render(GuiGraphicsExtractor graphics, LocalPlayer player) {
         Minecraft mc = Minecraft.getInstance();
         int screenWidth = mc.getWindow().getGuiScaledWidth();
-        int boxX = screenWidth - MAP_SIZE - PADDING;
-        int boxY = PADDING;
+        int screenHeight = mc.getWindow().getGuiScaledHeight();
+        int mapSize = Math.max(80, Math.min(MinimapSettings.size,
+                Math.min(screenWidth - 24, screenHeight - 58)));
+        int boxX = switch (MinimapSettings.position) {
+            case 1, 3 -> PADDING;
+            default -> screenWidth - mapSize - PADDING;
+        };
+        int boxY = switch (MinimapSettings.position) {
+            case 2, 3 -> screenHeight - mapSize - 42;
+            default -> PADDING;
+        };
+        int centerX = boxX + mapSize / 2;
+        int centerY = boxY + mapSize / 2;
+        int radiusPx = mapSize / 2 - 3;
 
-        // Outer frame
-        int borderColor = activeCaveMode ? 0xFF9B59B6 : 0xFF4A90E2;
-        graphics.fill(boxX - 2, boxY - 2, boxX + MAP_SIZE + 2, boxY + MAP_SIZE + 2, 0xD4101318);
-        graphics.outline(boxX - 2, boxY - 2, MAP_SIZE + 4, MAP_SIZE + 4, borderColor);
-
-        float yawRad = (float) Math.toRadians(-player.getYRot() + 180.0f);
-        float cos = Mth.cos(yawRad);
-        float sin = Mth.sin(yawRad);
-
-        record Projected(float rx, float rz, RenderColumn col) {}
-        List<Projected> projected = new ArrayList<>(activeColumns.size());
-
-        for (RenderColumn col : activeColumns) {
-            float rx = col.dx * cos - col.dz * sin;
-            float rz = col.dx * sin + col.dz * cos;
-            projected.add(new Projected(rx, rz, col));
-        }
-
-        projected.sort(Comparator.comparingDouble(p -> (p.rx + p.rz)));
-
-        int centerX = boxX + MAP_SIZE / 2;
-        int centerY = boxY + MAP_SIZE / 2 + 8;
-        float scale = ZOOM_SCALES[zoomIndex];
-
-        for (Projected p : projected) {
-            int isoX = centerX + Math.round((p.rx - p.rz) * scale);
-            int isoY = centerY + Math.round(((p.rx + p.rz) * 0.5f - p.col.dy * 0.85f) * scale);
-
-            if (isoX < boxX + 3 || isoX > boxX + MAP_SIZE - 3 || isoY < boxY + 3 || isoY > boxY + MAP_SIZE - 3) {
-                continue;
-            }
-
-            int columnHeight = Math.max(2, Math.round((p.col.dy + 18) * 0.42f));
-
-            graphics.fill(isoX - 2, isoY, isoX, isoY + columnHeight, p.col.leftColor);
-            graphics.fill(isoX, isoY, isoX + 2, isoY + columnHeight, p.col.rightColor);
-            graphics.fill(isoX - 2, isoY - 2, isoX + 2, isoY, p.col.topColor);
-        }
-
-        // Render Entity Radar Dots
-        for (RadarBlip blip : radarBlips) {
-            float rx = (float) (blip.dx * cos - blip.dz * sin);
-            float rz = (float) (blip.dx * sin + blip.dz * cos);
-            int bx = centerX + Math.round((rx - rz) * scale);
-            int by = centerY + Math.round(((rx + rz) * 0.5f) * scale);
-
-            if (bx >= boxX + 4 && bx <= boxX + MAP_SIZE - 4 && by >= boxY + 4 && by <= boxY + MAP_SIZE - 4) {
-                int r = blip.isPlayer ? 2 : 1;
-                graphics.fill(bx - r, by - r, bx + r + 1, by + r + 1, blip.color);
+        graphics.fill(boxX - 3, boxY - 3, boxX + mapSize + 3, boxY + mapSize + 3, 0xD910141B);
+        if (!MinimapSettings.circle) {
+            graphics.fill(boxX, boxY, boxX + mapSize, boxY + mapSize, 0xB20A1018);
+            graphics.outline(boxX, boxY, mapSize, mapSize, 0xFF667384);
+        } else {
+            for (int angle = 0; angle < 360; angle += 2) {
+                double a = Math.toRadians(angle);
+                int x = centerX + (int) (Math.cos(a) * radiusPx);
+                int y = centerY + (int) (Math.sin(a) * radiusPx);
+                graphics.fill(x, y, x + 2, y + 2, 0xFF667384);
             }
         }
 
-        // Render Waypoint Pins & Edge Pointers
-        if (mc.level != null) {
-            String dim = mc.level.dimension().location().toString();
-            for (Waypoint wp : waypointManager.getWaypointsForDimension(dim)) {
-                if (!wp.isEnabled()) continue;
-                double dx = wp.getX() - player.getX();
-                double dz = wp.getZ() - player.getZ();
-                float rx = (float) (dx * cos - dz * sin);
-                float rz = (float) (dx * sin + dz * cos);
+        float yaw = (float) Math.toRadians(player.getYRot());
+        float cos = Mth.cos(yaw), sin = Mth.sin(yaw);
+        int blockRadius = effectiveBlockRadius();
+        float pixelsPerBlock = (float) (mapSize - 8) / (blockRadius * 2 + 1);
 
-                int wx = centerX + Math.round((rx - rz) * scale);
-                int wy = centerY + Math.round(((rx + rz) * 0.5f) * scale);
+        // Build a tiny neighborhood lookup once, then apply directional relief shading.
+        // This makes slopes, ridges, cliffs and ravines readable without extra world reads.
+        java.util.Map<Integer, RenderColumn> heightLookup = new java.util.HashMap<>(columns.size() * 2);
+        for (RenderColumn col : columns) {
+            heightLookup.put((col.dx << 8) ^ (col.dz & 0xFF), col);
+        }
+        for (RenderColumn col : columns) {
+            float rx = MinimapSettings.northLocked ? col.dx : col.dx * cos + col.dz * sin;
+            float rz = MinimapSettings.northLocked ? -col.dz : col.dx * sin - col.dz * cos;
+            int x = centerX + Math.round(rx * pixelsPerBlock);
+            int y = centerY + Math.round(rz * pixelsPerBlock);
+            int cell = Math.max(1, (int) Math.ceil(pixelsPerBlock));
+            if (!insideMap(x, y, centerX, centerY, radiusPx)) continue;
 
-                // Clamp waypoint icon to minimap border if far away (like Xaero's)
-                int clampedX = Mth.clamp(wx, boxX + 5, boxX + MAP_SIZE - 5);
-                int clampedY = Mth.clamp(wy, boxY + 5, boxY + MAP_SIZE - 5);
+            int west = neighborHeight(heightLookup, col.dx - 1, col.dz, col.dy);
+            int east = neighborHeight(heightLookup, col.dx + 1, col.dz, col.dy);
+            int north = neighborHeight(heightLookup, col.dx, col.dz - 1, col.dy);
+            int south = neighborHeight(heightLookup, col.dx, col.dz + 1, col.dy);
+            float relief = 1.0f + (west - east) * 0.035f + (north - south) * 0.035f;
+            relief = Math.max(0.68f, Math.min(1.32f, relief));
+            int shaded = shade(col.color, relief);
 
-                graphics.fill(clampedX - 3, clampedY - 3, clampedX + 3, clampedY + 3, 0xFF000000);
-                graphics.fill(clampedX - 2, clampedY - 2, clampedX + 2, clampedY + 2, wp.getColor());
+            // Subtle elevation bands add readable contour detail on broad, flat slopes.
+            if (Math.floorMod(col.dy + player.getBlockY(), 8) == 0) {
+                shaded = shade(shaded, 0.91f);
             }
+            graphics.fill(x - cell / 2, y - cell / 2, x - cell / 2 + cell,
+                    y - cell / 2 + cell, shaded);
         }
 
-        // Center Player Arrow
-        graphics.fill(centerX - 2, centerY - 2, centerX + 2, centerY + 2, 0xFFFFFFFF);
-        graphics.fill(centerX - 1, centerY - 4, centerX + 1, centerY - 2, 0xFFFF3B30);
+        for (RadarBlip blip : radar) {
+            float rx = MinimapSettings.northLocked ? (float) blip.dx : (float) (blip.dx * cos + blip.dz * sin);
+            float rz = MinimapSettings.northLocked ? (float) -blip.dz : (float) (blip.dx * sin - blip.dz * cos);
+            float distancePx = Mth.sqrt(rx * rx + rz * rz) * pixelsPerBlock;
+            float factor = MinimapSettings.radarEdgeMarkers && distancePx > radiusPx - 5
+                    ? (radiusPx - 5) / Math.max(1.0f, distancePx) : 1.0f;
+            int x = centerX + Math.round(rx * pixelsPerBlock * factor);
+            int y = centerY + Math.round(rz * pixelsPerBlock * factor);
+            if (!insideMap(x, y, centerX, centerY, radiusPx)) continue;
+            int r = blip.player ? 2 : 1;
+            float verticalFade = Math.max(0.35f, 1.0f - (float) Math.abs(blip.dy) / (MinimapSettings.radarVerticalRange * 1.5f));
+            int color = shade(blip.color, verticalFade);
+            graphics.fill(x - r - 1, y - r - 1, x + r + 2, y + r + 2, 0xFF111820);
+            graphics.fill(x - r, y - r, x + r + 1, y + r + 1, color);
+        }
 
-        // North indicator badge
-        float nRx = 0 * cos - (-18) * sin;
-        float nRz = 0 * sin + (-18) * cos;
-        int nx = Mth.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + MAP_SIZE - 6);
-        int ny = Mth.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + MAP_SIZE - 6);
-        graphics.centeredText(mc.font, "N", nx, ny - 4, 0xFFFF5555);
+        String dimension = mc.level == null ? "" : mc.level.dimension().identifier().toString();
+        for (Waypoint wp : waypointManager.getWaypointsForDimension(dimension)) {
+            if (!wp.isEnabled()) continue;
+            double dx = wp.getX() + 0.5 - player.getX();
+            double dz = wp.getZ() + 0.5 - player.getZ();
+            float rx = MinimapSettings.northLocked ? (float) dx : (float) (dx * cos + dz * sin);
+            float rz = MinimapSettings.northLocked ? (float) -dz : (float) (dx * sin - dz * cos);
+            float distance = Mth.sqrt(rx * rx + rz * rz);
+            float mapDistance = distance * pixelsPerBlock;
+            float factor = mapDistance > radiusPx - 7 ? (radiusPx - 7) / Math.max(1.0f, mapDistance) : 1.0f;
+            int x = centerX + Math.round(rx * pixelsPerBlock * factor);
+            int y = centerY + Math.round(rz * pixelsPerBlock * factor);
+            if (!insideMap(x, y, centerX, centerY, radiusPx)) continue;
+            graphics.fill(x - 4, y - 4, x + 5, y + 5, 0xFF10151D);
+            graphics.fill(x - 3, y - 3, x + 4, y + 4, wp.getColor());
+        }
 
-        // Coordinates & Biome Footer
-        String coords = String.format("%d, %d, %d", player.getBlockX(), player.getBlockY(), player.getBlockZ());
-        graphics.centeredText(mc.font, coords, boxX + MAP_SIZE / 2, boxY + MAP_SIZE + 5, 0xFFEAEAEA);
+        graphics.fill(centerX - 4, centerY - 4, centerX + 5, centerY + 5, 0xFF10151D);
+        graphics.fill(centerX - 2, centerY - 2, centerX + 3, centerY + 3, 0xFFFFFFFF);
+        float arrowX = MinimapSettings.northLocked ? -Mth.sin(yaw) : 0.0f;
+        float arrowY = MinimapSettings.northLocked ? Mth.cos(yaw) : -1.0f;
+        int tipX = centerX + Math.round(arrowX * 7);
+        int tipY = centerY + Math.round(arrowY * 7);
+        graphics.fill(tipX - 1, tipY - 1, tipX + 2, tipY + 2, 0xFFFF554D);
 
-        String subInfo = (activeCaveMode ? "[CAVE] " : "") + "M: Map | U: Waypoints";
-        graphics.centeredText(mc.font, subInfo, boxX + MAP_SIZE / 2, boxY + MAP_SIZE + 16, 0xFF9AA5B4);
+        if (!MinimapSettings.northLocked) {
+            int northX = centerX + Math.round(-sin * (radiusPx - 10));
+            int northY = centerY + Math.round(cos * (radiusPx - 10));
+            if (insideMap(northX, northY, centerX, centerY, radiusPx))
+                graphics.centeredText(mc.font, "N", northX, northY - 4, 0xFFFF7777);
+        }
+
+        String coords = player.getBlockX() + ", " + player.getBlockY() + ", " + player.getBlockZ();
+        graphics.centeredText(mc.font, coords, centerX, boxY + mapSize + 5, 0xFFEAEFF5);
+        String mode = activeCaveMode ? "CAVE" : "SURFACE";
+        graphics.centeredText(mc.font, mode + "  •  " + (blockRadius * 2 + 1) + " blocks",
+                centerX, boxY + mapSize + 16, activeCaveMode ? 0xFFC99AE8 : 0xFF9AA5B4);
     }
 
-    private int applyShade(int rgb, float factor) {
-        int r = Mth.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
-        int g = Mth.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
-        int b = Mth.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
+    private int neighborHeight(java.util.Map<Integer, RenderColumn> lookup, int dx, int dz, int fallback) {
+        RenderColumn neighbor = lookup.get((dx << 8) ^ (dz & 0xFF));
+        return neighbor == null ? fallback : neighbor.dy;
+    }
+
+    private boolean insideMap(int x, int y, int centerX, int centerY, int radius) {
+        if (!MinimapSettings.circle) {
+            return Math.abs(x - centerX) <= radius && Math.abs(y - centerY) <= radius;
+        }
+        int dx = x - centerX, dy = y - centerY;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    private int shade(int rgb, float factor) {
+        int r = Math.clamp((int) (((rgb >> 16) & 255) * factor), 0, 255);
+        int g = Math.clamp((int) (((rgb >> 8) & 255) * factor), 0, 255);
+        int b = Math.clamp((int) ((rgb & 255) * factor), 0, 255);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 }

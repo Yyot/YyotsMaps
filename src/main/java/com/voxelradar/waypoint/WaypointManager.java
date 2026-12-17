@@ -80,6 +80,26 @@ public class WaypointManager {
         return waypoints;
     }
 
+    public List<String> getGroups() {
+        return waypoints.stream().map(Waypoint::getGroup).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    public List<Waypoint> getWaypointsInGroup(String group) {
+        return waypoints.stream().filter(w -> w.getGroup().equalsIgnoreCase(group)).toList();
+    }
+
+    public void setGroup(Waypoint waypoint, String group) {
+        waypoint.setGroup(group);
+        save();
+    }
+
+    public void shareWaypoint(LocalPlayer player, Waypoint waypoint) {
+        if (player == null || player.connection == null || waypoint == null) return;
+        String message = "[VoxelRadar] " + waypoint.getName() + " (" + waypoint.getX() + ", "
+                + waypoint.getY() + ", " + waypoint.getZ() + ") [" + waypoint.getDimension() + "]";
+        player.connection.sendChat(message);
+    }
+
     public List<Waypoint> getWaypointsForDimension(String dimension) {
         return waypoints.stream()
                 .filter(w -> w.getDimension().equals(dimension))
@@ -104,6 +124,6 @@ public class WaypointManager {
             cmd = cmd.substring(1);
         }
         player.connection.sendCommand(cmd);
-        player.displayClientMessage(Component.literal("§b[VoxelRadar 3D] Teleporting to " + x + ", " + y + ", " + z), true);
+        player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Teleporting to " + x + ", " + y + ", " + z));
     }
 }
