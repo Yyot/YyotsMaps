@@ -160,13 +160,27 @@ public class WorldMap3DScreen extends Screen {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Local Anvil import requires the matching singleplayer world to be open."));
                 return;
             }
-            try {
-                int count = cacheManager.importLocalAnvilSave(selectedDimension, regionDirectory.get());
-                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Imported " + count
-                        + " surface columns from local region files. Biome colors are approximate."));
-            } catch (Exception ex) {
-                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Local save import failed: " + ex.getMessage()));
-            }
+            String importDimension = selectedDimension;
+            var importPath = regionDirectory.get();
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Reading local region files in the background..."));
+            java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> {
+                        try {
+                            return cacheManager.importLocalAnvilSave(importDimension, importPath);
+                        } catch (Exception ex) {
+                            throw new java.util.concurrent.CompletionException(ex);
+                        }
+                    })
+                    .whenComplete((count, error) -> mc.execute(() -> {
+                        if (mc.player == null) return;
+                        if (error != null) {
+                            Throwable cause = error.getCause() == null ? error : error.getCause();
+                            mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Local save import failed: " + cause.getMessage()));
+                        } else {
+                            mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Imported " + count
+                                    + " surface columns from local region files. Biome colors are approximate."));
+                        }
+                    }));
         }).bounds(550, 38, 145, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
