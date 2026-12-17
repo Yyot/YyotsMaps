@@ -72,7 +72,6 @@ public class WorldMap3DScreen extends Screen {
                 mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Teleporting across dimensions is not supported by this map action."));
                 return;
             }
-            if (mc.player != null && !selectedDimension.equals(mc.level.dimension().identifier().toString())) return false;
             if (mc.player != null) {
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
                 this.onClose();
@@ -296,6 +295,10 @@ public class WorldMap3DScreen extends Screen {
         if (event.button() == 0 && event.y() > 36 && event.y() < this.height - 24 && doubleClick) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
+                if (!selectedDimension.equals(mc.level.dimension().identifier().toString())) {
+                    mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Teleporting across dimensions is not supported by this map action."));
+                    return true;
+                }
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
                 this.onClose();
                 return true;
