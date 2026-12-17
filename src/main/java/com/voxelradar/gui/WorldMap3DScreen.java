@@ -13,6 +13,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.input.MouseButtonEvent;
 
 import java.util.ArrayList;
@@ -219,6 +221,49 @@ public class WorldMap3DScreen extends Screen {
                     + " | " + pattern));
         }).bounds(705, 60, 145, 20).build());
 
+        this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
+            var server = mc.getSingleplayerServer();
+            if (server == null || mc.player == null) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native seed biome sampling currently requires the matching singleplayer world."));
+                return;
+            }
+            int originX = mc.player.getBlockX();
+            int originZ = mc.player.getBlockZ();
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling Java world-generator biomes around you..."));
+            server.execute(() -> {
+                int samples = 0;
+                try {
+                    Object level = server.getClass().getMethod("getLevel", net.minecraft.resources.ResourceKey.class)
+                            .invoke(server, Level.OVERWORLD);
+                    var getBiome = level.getClass().getMethod("getBiome", BlockPos.class);
+                    for (int gx = -48; gx <= 48; gx++) {
+                        for (int gz = -48; gz <= 48; gz++) {
+                            int x = originX + gx * 4;
+                            int z = originZ + gz * 4;
+                            Object holder = getBiome.invoke(level, new BlockPos(x, 64, z));
+                            Object optional = holder.getClass().getMethod("unwrapKey").invoke(holder);
+                            String biome = "unknown";
+                            if (optional instanceof java.util.Optional<?> value && value.isPresent()) {
+                                Object key = value.get();
+                                biome = key.getClass().getMethod("identifier").invoke(key).toString();
+                            }
+                            cacheManager.cacheSeedBiomePatch("minecraft:overworld", x, z, 4, biome);
+                            samples++;
+                        }
+                    }
+                    cacheManager.saveAll();
+                    int finalSamples = samples;
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Sampled " + finalSamples
+                                + " native Java biome locations. This includes unvisited terrain."));
+                    });
+                } catch (Exception ex) {
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Seed biome sampling failed: " + ex.getMessage()));
+                    });
+                }
+            });
+        }).bounds(705, 84, 145, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("View: 3D"), btn -> {
             flatTopDown = !flatTopDown;
             btn.setMessage(Component.literal(flatTopDown ? "View: Flat" : "View: 3D"));
