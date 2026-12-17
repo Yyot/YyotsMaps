@@ -112,6 +112,149 @@ public final class AnvilRegionReader {
         return columns;
     }
 
+
+    /** Exact block data decoded from a saved chunk section. */
+    public record SavedBlock(int x, int y, int z, String blockId, Map<String, String> properties) {}
+    /** Block-entity data is retained as a bounded, immutable string map for inspection. */
+    public record SavedBlockEntity(int x, int y, int z, String type, String mobId, String rawSummary) {}
+    public record DetailedChunk(List<SavedBlock> blocks, List<SavedBlockEntity> blockEntities) {
+        public DetailedChunk {
+            blocks = List.copyOf(blocks);
+            blockEntities = List.copyOf(blockEntities);
+        }
+    }
+
+    /**
+     * Reads actual block palettes and block entities from one region file.
+     * The reader is read-only and skips unsupported/global palettes rather than
+     * guessing registry IDs. Coordinates are absolute world coordinates.
+     */
+    public static List<DetailedChunk> readDetailedRegion(Path file) throws IOException {
+        String name = file.getFileName().toString();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca").matcher(name);
+        if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
+        int regionX = Integer.parseInt(matcher.group(1));
+        int regionZ = Integer.parseInt(matcher.group(2));
+        if (Files.size(file) > 128L * 1024 * 1024) throw new IOException("Region file exceeds safety limit: " + name);
+        byte[] bytes = Files.readAllBytes(file);
+        if (bytes.length < HEADER_BYTES) throw new IOException("Truncated region header: " + name);
+        List<DetailedChunk> result = new ArrayList<>();
+        try (DataInputStream header = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            for (int index = 0; index < 1024; index++) {
+                int location = header.readInt();
+                int sectorOffset = location >>> 8, sectorCount = location & 0xFF;
+                if (sectorOffset == 0 || sectorCount == 0) continue;
+                long start = (long) sectorOffset * SECTOR_BYTES;
+                if (start + 5 > bytes.length) continue;
+                try (DataInputStream chunkHeader = new DataInputStream(
+                        new ByteArrayInputStream(bytes, (int) start, bytes.length - (int) start))) {
+                    int length = chunkHeader.readInt();
+                    int compression = chunkHeader.readUnsignedByte();
+                    if (length < 1 || length > MAX_CHUNK_BYTES || length > sectorCount * SECTOR_BYTES - 4) continue;
+                    byte[] compressed = chunkHeader.readNBytes(length - 1);
+                    if (compressed.length != length - 1) continue;
+                    Object root = readRoot(decompress(compressed, compression));
+                    if (!(root instanceof Map<?, ?> chunk)) continue;
+                    int chunkX = number(chunk.get("xPos"), regionX * 32 + (index & 31));
+                    int chunkZ = number(chunk.get("zPos"), regionZ * 32 + (index >>> 5));
+                    List<SavedBlock> blocks = new ArrayList<>();
+                    Object sectionsValue = chunk.get("sections");
+                    if (sectionsValue instanceof List<?> sections) {
+                        for (Object sectionValue : sections) {
+                            if (!(sectionValue instanceof Map<?, ?> section)) continue;
+                            int sectionY = number(section.get("Y"), Integer.MIN_VALUE);
+                            if (sectionY == Integer.MIN_VALUE) continue;
+                            Object statesValue = section.get("block_states");
+                            if (!(statesValue instanceof Map<?, ?> states)) statesValue = section.get("BlockStates");
+                            if (!(statesValue instanceof Map<?, ?> states)) continue;
+                            Object paletteValue = states.get("palette");
+                            if (!(paletteValue instanceof List<?> palette) || palette.isEmpty()) continue;
+                            List<String> names = new ArrayList<>(palette.size());
+                            List<Map<String, String>> properties = new ArrayList<>(palette.size());
+                            for (Object entry : palette) {
+                                if (!(entry instanceof Map<?, ?> item)) { names.add("minecraft:air"); properties.add(Map.of()); continue; }
+                                Object blockName = item.get("Name");
+                                names.add(blockName instanceof String value ? value : "minecraft:air");
+                                Map<String, String> props = new HashMap<>();
+                                if (item.get("Properties") instanceof Map<?, ?> p) {
+                                    for (Map.Entry<?, ?> prop : p.entrySet())
+                                        if (prop.getKey() instanceof String k && prop.getValue() instanceof String v) props.put(k, v);
+                                }
+                                properties.add(Map.copyOf(props));
+                            }
+                            Object dataValue = states.get("data");
+                            long[] packed = dataValue instanceof long[] values ? values : new long[0];
+                            int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(palette.size() - 1));
+                            int perLong = 64 / bits;
+                            if (palette.size() > 1 && packed.length < (4096 + perLong - 1) / perLong) continue;
+                            for (int i = 0; i < 4096; i++) {
+                                int paletteIndex = palette.size() == 1 ? 0
+                                        : (int) ((packed[i / perLong] >>> ((i % perLong) * bits)) & ((1L << bits) - 1));
+                                if (paletteIndex < 0 || paletteIndex >= names.size()) continue;
+                                String blockId = names.get(paletteIndex);
+                                if ("minecraft:air".equals(blockId) || "minecraft:cave_air".equals(blockId)
+                                        || "minecraft:void_air".equals(blockId)) continue;
+                                int localX = i & 15, localZ = (i >>> 4) & 15, localY = (i >>> 8) & 15;
+                                blocks.add(new SavedBlock(chunkX * 16 + localX, sectionY * 16 + localY,
+                                        chunkZ * 16 + localZ, blockId, properties.get(paletteIndex)));
+                            }
+                        }
+                    }
+                    List<SavedBlockEntity> entities = new ArrayList<>();
+                    Object beValue = chunk.get("block_entities");
+                    if (!(beValue instanceof List<?>)) beValue = chunk.get("TileEntities");
+                    if (beValue instanceof List<?> blockEntities) {
+                        for (Object be : blockEntities) {
+                            if (!(be instanceof Map<?, ?> entity)) continue;
+                            int x = number(entity.get("x"), 0), y = number(entity.get("y"), 0), z = number(entity.get("z"), 0);
+                            String type = entity.get("id") instanceof String id ? id : "unknown";
+                            String mob = findSpawnerEntity(entity);
+                            String summary = summarizeEntity(entity);
+                            entities.add(new SavedBlockEntity(x, y, z, type, mob, summary));
+                        }
+                    }
+                    if (!blocks.isEmpty() || !entities.isEmpty()) result.add(new DetailedChunk(blocks, entities));
+                } catch (IOException | RuntimeException ignored) {
+                    // Continue past individual malformed chunks.
+                }
+            }
+        }
+        return result;
+    }
+
+    private static String findSpawnerEntity(Map<?, ?> entity) {
+        Object spawnData = entity.get("SpawnData");
+        if (spawnData instanceof Map<?, ?> data) {
+            Object nested = data.get("entity");
+            if (nested instanceof Map<?, ?> n && n.get("id") instanceof String id) return id;
+            if (data.get("id") instanceof String id) return id;
+        }
+        Object potentials = entity.get("SpawnPotentials");
+        if (potentials instanceof List<?> list) {
+            for (Object value : list) if (value instanceof Map<?, ?> potential) {
+                Object data = potential.get("data");
+                if (data instanceof Map<?, ?> d) {
+                    Object nested = d.get("entity");
+                    if (nested instanceof Map<?, ?> n && n.get("id") instanceof String id) return id;
+                    if (d.get("id") instanceof String id) return id;
+                }
+            }
+        }
+        return "unknown";
+    }
+
+    private static String summarizeEntity(Map<?, ?> entity) {
+        StringBuilder out = new StringBuilder();
+        for (String key : List.of("CustomName", "LootTable", "Lock", "Delay", "SpawnRange", "RequiredPlayerRange")) {
+            Object value = entity.get(key);
+            if (value != null) {
+                if (!out.isEmpty()) out.append(", ");
+                out.append(key).append('=').append(String.valueOf(value));
+            }
+        }
+        return out.toString();
+    }
+
     private static byte[] decompress(byte[] input, int type) throws IOException {
         java.io.InputStream stream = switch (type) {
             case 1 -> new GZIPInputStream(new ByteArrayInputStream(input));
