@@ -202,7 +202,10 @@ public class WorldCacheManager {
      */
     private CachedColumn sampleCaveColumn(ClientLevel level, int x, int z, int playerY,
                                            BlockPos.MutableBlockPos pos) {
-        int minY = Math.max(level.getMinY() + 1, playerY - 24);
+        // Adaptive vertical window: deeper worlds get a wider lower scan, while the
+        // upper edge stays close to the player's feet so the map cuts away the surface.
+        int belowRange = Math.clamp(24 + (playerY - level.getMinY()) / 8, 24, 48);
+        int minY = Math.max(level.getMinY() + 1, playerY - belowRange);
         int maxY = Math.min(level.getMaxY() - 3, playerY + 8);
         int bestY = Integer.MIN_VALUE;
         int bestDistance = Integer.MAX_VALUE;
@@ -210,16 +213,17 @@ public class WorldCacheManager {
         for (int y = maxY; y >= minY; y--) {
             pos.set(x, y, z);
             BlockState floor = level.getBlockState(pos);
-            if (floor.isAir() || floor.getFluidState().isEmpty() == false) continue;
+            if (!floor.blocksMotion() || !floor.getFluidState().isEmpty()) continue;
 
             pos.set(x, y + 1, z);
             BlockState feet = level.getBlockState(pos);
+            if (feet.blocksMotion() || !feet.getFluidState().isEmpty()) continue;
             pos.set(x, y + 2, z);
             BlockState head = level.getBlockState(pos);
-            if (!feet.isAir() || !head.isAir()) continue;
+            if (head.blocksMotion() || !head.getFluidState().isEmpty()) continue;
 
-            pos.set(x, y + 2, z);
-            if (level.getBrightness(LightLayer.SKY, pos) > 0) continue;
+            // Reject open-to-sky columns even at night, when skylight alone is ambiguous.
+            if (level.canSeeSky(pos)) continue;
 
             int distance = Math.abs((y + 1) - playerY);
             if (distance < bestDistance) {
