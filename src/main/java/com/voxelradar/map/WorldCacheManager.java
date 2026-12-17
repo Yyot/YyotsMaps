@@ -270,11 +270,11 @@ public class WorldCacheManager {
                 rx = Integer.parseInt(parts[1]);
                 rz = Integer.parseInt(parts[2]);
             } catch (NumberFormatException ignored) { continue; }
-            Map<Long, CachedColumn> map = dimensionCaches.get(dimension);
-            if (map == null) continue;
-            List<CachedColumn> snapshot = map.values().stream()
-                    .filter(c -> regionCoordinate(c.worldX()) == rx && regionCoordinate(c.worldZ()) == rz)
-                    .toList();
+            Map<Long, Map<Long, CachedColumn>> regions = regionIndex.get(dimension);
+            if (regions == null) continue;
+            Map<Long, CachedColumn> bucket = regions.get(packXZ(rx, rz));
+            if (bucket == null) continue;
+            List<CachedColumn> snapshot = new ArrayList<>(bucket.values());
             saveExecutor.execute(() -> writeRegion(saveWorld, dimension, rx, rz, snapshot));
         }
     }
