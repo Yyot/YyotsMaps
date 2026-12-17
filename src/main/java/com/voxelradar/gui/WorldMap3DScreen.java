@@ -1095,8 +1095,8 @@ public class WorldMap3DScreen extends Screen {
         final String requestedDimension = dimension;
         final Minecraft client = Minecraft.getInstance();
         try {
-            com.voxelradar.map.PreviewGenerationEngine.buildMeshes(
-                    snapshot, requestedDimension, requestedLod, revision)
+            com.voxelradar.map.PreviewGenerationEngine.buildLodMeshes(
+                    snapshot, requestedDimension, revision)
                     .whenComplete((built, error) -> client.execute(() -> {
                         if (error != null || requestId != detailMeshRequestId
                                 || detailSnapshot != snapshot || detailSnapshotAt != revision
@@ -1128,6 +1128,10 @@ public class WorldMap3DScreen extends Screen {
             if (section.mesh().isEmpty()) continue;
             double dx = section.centerX() - cameraX;
             double dz = section.centerZ() - cameraZ;
+            double dy = section.centerY() - cameraY;
+            double distance = Math.sqrt(dx * dx + dz * dz + dy * dy);
+            int desiredLod = distance < 16.0 ? 1 : distance < 36.0 ? 4 : 8;
+            if (section.mesh().lod() != desiredLod) continue;
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
             int sx = centerX + Math.round((rx - rz) * zoom);
