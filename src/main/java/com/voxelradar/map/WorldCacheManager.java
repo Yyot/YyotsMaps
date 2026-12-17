@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
@@ -170,11 +171,15 @@ public class WorldCacheManager {
         String dimKey = level.dimension().identifier().toString();
         Map<Long, CachedColumn> map = getDimensionMap(dimKey);
         long key = packXZ(worldX, worldZ);
-        if (!level.hasChunk(worldX >> 4, worldZ >> 4)) return map.get(key);
+        if (!level.hasChunk(worldX >> 4, worldZ >> 4)) return caveSlice ? null : map.get(key);
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int sampleY = caveSlice ? findCaveFloorY(level, worldX, playerY, worldZ, pos)
-                : level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ) - 1;
+        if (caveSlice) {
+            // Cave slices are deliberately transient: never overwrite the persistent surface map.
+            return sampleCaveColumn(level, worldX, worldZ, playerY, pos);
+        }
+
+        int sampleY = level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ) - 1;
         if (sampleY < level.getMinY()) return map.get(key);
 
         pos.set(worldX, sampleY, worldZ);
@@ -182,28 +187,55 @@ public class WorldCacheManager {
         MapColor mapColor = state.getMapColor(level, pos);
         if (mapColor == MapColor.NONE) return map.get(key);
         String biome = level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
-        CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, caveSlice, biome);
-        if (!caveSlice) {
-            CachedColumn prev = map.get(key);
-            if (!col.equals(prev)) {
-                putColumn(dimKey, map, col);
-                markDirty(dimKey, worldX, worldZ);
-            }
+        CachedColumn col = new CachedColumn(worldX, worldZ, sampleY, mapColor.col, false, biome);
+        CachedColumn prev = map.get(key);
+        if (!col.equals(prev)) {
+            putColumn(dimKey, map, col);
+            markDirty(dimKey, worldX, worldZ);
         }
         return col;
     }
 
-    private int findCaveFloorY(ClientLevel level, int x, int startY, int z, BlockPos.MutableBlockPos pos) {
-        int minY = Math.max(level.getMinY(), startY - 16);
-        int maxY = Math.min(level.getMaxY() - 1, startY + 12);
+    /**
+     * Finds the nearest cave floor relative to the player's live Y position.
+     * Exposed surfaces are rejected using skylight, and no surface-cache fallback is used.
+     */
+    private CachedColumn sampleCaveColumn(ClientLevel level, int x, int z, int playerY,
+                                           BlockPos.MutableBlockPos pos) {
+        int minY = Math.max(level.getMinY() + 1, playerY - 24);
+        int maxY = Math.min(level.getMaxY() - 3, playerY + 8);
+        int bestY = Integer.MIN_VALUE;
+        int bestDistance = Integer.MAX_VALUE;
+
         for (int y = maxY; y >= minY; y--) {
             pos.set(x, y, z);
-            BlockState current = level.getBlockState(pos);
+            BlockState floor = level.getBlockState(pos);
+            if (floor.isAir() || floor.getFluidState().isEmpty() == false) continue;
+
             pos.set(x, y + 1, z);
-            BlockState above = level.getBlockState(pos);
-            if (!current.isAir() && above.isAir()) return y;
+            BlockState feet = level.getBlockState(pos);
+            pos.set(x, y + 2, z);
+            BlockState head = level.getBlockState(pos);
+            if (!feet.isAir() || !head.isAir()) continue;
+
+            pos.set(x, y + 2, z);
+            if (level.getBrightness(LightLayer.SKY, pos) > 0) continue;
+
+            int distance = Math.abs((y + 1) - playerY);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestY = y;
+                if (distance <= 1) break;
+            }
         }
-        return -9999;
+
+        if (bestY == Integer.MIN_VALUE) return null;
+        pos.set(x, bestY, z);
+        BlockState state = level.getBlockState(pos);
+        MapColor color = state.getMapColor(level, pos);
+        if (color == MapColor.NONE) return null;
+        String biome = level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
+        return new CachedColumn(x, z, bestY, color.col, true, biome);
     }
 
     private java.util.concurrent.atomic.AtomicLong revisionCounter(String dimension, int rx, int rz) {
