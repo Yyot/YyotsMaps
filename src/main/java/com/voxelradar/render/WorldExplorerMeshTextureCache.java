@@ -80,6 +80,10 @@ public final class WorldExplorerMeshTextureCache {
         TEXTURES.clear();
     }
 
+    public static int[] rasterizePixels(WorldExplorerMeshCache.Mesh mesh, int rotationDeg) {
+        return rasterize(mesh, rotationDeg);
+    }
+
     private static int[] rasterize(WorldExplorerMeshCache.Mesh mesh, int rotationDeg) {
         int[] pixels = new int[SIZE * SIZE];
         double angle = Math.toRadians(rotationDeg);
