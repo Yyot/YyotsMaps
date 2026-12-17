@@ -7,6 +7,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -48,6 +49,49 @@ public final class SeedTerrainSampler {
         LevelHeightAccessor height = LevelHeightAccessor.create(level.getMinY(), level.getHeight());
         return new Context(level.getChunkSource().getGenerator(), noiseRegistry, height,
                 level.dimension().identifier().toString());
+    }
+
+    public record BiomeSample(int x, int z, String biome) {}
+    public record BiomePreview(List<BiomeSample> samples, long seed, String dimension) {
+        public BiomePreview { samples = List.copyOf(samples); }
+    }
+
+    /**
+     * Samples the selected dimension's actual seeded BiomeSource at each
+     * generated base-terrain surface. This is independent of loaded chunks and
+     * uses a fresh climate sampler for the requested seed.
+     */
+    public static BiomePreview sampleBiomes(Context context, long seed, int centerX, int centerZ,
+                                             int radius, int stride) {
+        int safeRadius = Math.clamp(radius, 8, 128);
+        int safeStride = Math.clamp(stride, 4, 16);
+        RandomState randomState = RandomState.createForGenerator(
+                context.noises(), seed, context.generator(), context.height());
+        var climateSampler = randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
+        var biomeSource = context.generator().getBiomeSource();
+        List<BiomeSample> samples = new ArrayList<>();
+        try {
+            for (int x = centerX - safeRadius; x <= centerX + safeRadius; x += safeStride) {
+                for (int z = centerZ - safeRadius; z <= centerZ + safeRadius; z += safeStride) {
+                    var column = context.generator().getBaseColumn(x, z, context.height(), randomState);
+                    int surfaceY = context.height().getMinY();
+                    for (int y = context.height().getMaxY() - 1; y >= context.height().getMinY(); y--) {
+                        BlockState state = column.getBlock(y);
+                        if (state != null && !state.isAir()) {
+                            surfaceY = y;
+                            break;
+                        }
+                    }
+                    var holder = biomeSource.getNoiseBiome(Math.floorDiv(x, 4),
+                            Math.floorDiv(surfaceY, 4), Math.floorDiv(z, 4), climateSampler);
+                    String id = holder.unwrapKey().map(key -> key.identifier().toString()).orElse("unknown");
+                    samples.add(new BiomeSample(x, z, id));
+                }
+            }
+        } finally {
+            randomState.garbageCollect();
+        }
+        return new BiomePreview(samples, seed, context.dimension());
     }
 
     /**
