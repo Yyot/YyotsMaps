@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "voxelradar3d",
+  "version": "${version}",
+  "name": "VoxelRadar 3D",
+  "description": "100% local 3D isometric minimap, full-screen 3D world map, entity radar, cave mode, and waypoint teleportation for Minecraft 26.4.",
+  "authors": [
+    "You"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.voxelradar.VoxelRadarClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

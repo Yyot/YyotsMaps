@@ -1,0 +1,246 @@
+package com.voxelradar.gui;
+
+import com.voxelradar.map.CachedColumn;
+import com.voxelradar.map.WorldCacheManager;
+import com.voxelradar.waypoint.Waypoint;
+import com.voxelradar.waypoint.WaypointManager;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class WorldMap3DScreen extends Screen {
+
+    private final WorldCacheManager cacheManager;
+    private final WaypointManager waypointManager;
+
+    private double cameraX;
+    private double cameraZ;
+    private float rotationDeg = 45.0f;
+    private float zoom = 3.0f;
+
+    private int hoveredWorldX = 0;
+    private int hoveredWorldY = 64;
+    private int hoveredWorldZ = 0;
+    private long lastClickTime = 0;
+
+    public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
+        super(Component.literal("VoxelRadar 3D World Map"));
+        this.cacheManager = cacheManager;
+        this.waypointManager = waypointManager;
+    }
+
+    @Override
+    protected void init() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            this.cameraX = mc.player.getX();
+            this.cameraZ = mc.player.getZ();
+        }
+
+        this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
+            mc.setScreen(new WaypointManagerScreen(waypointManager, this));
+        }).bounds(12, 12, 105, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Center Player"), btn -> {
+            if (mc.player != null) {
+                this.cameraX = mc.player.getX();
+                this.cameraZ = mc.player.getZ();
+            }
+        }).bounds(122, 12, 100, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("TP Here (T)"), btn -> {
+            if (mc.player != null) {
+                waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
+                this.onClose();
+            }
+        }).bounds(227, 12, 95, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("+ Waypoint Here"), btn -> {
+            if (mc.level != null) {
+                String dim = mc.level.dimension().location().toString();
+                int idx = waypointManager.getWaypointsForDimension(dim).size() + 1;
+                waypointManager.addWaypoint(new Waypoint(
+                        "Map Pin #" + idx, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ,
+                        WaypointManager.pickColor(idx), dim, true
+                ));
+            }
+        }).bounds(327, 12, 115, 20).build());
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+
+        String dim = mc.level.dimension().location().toString();
+        float rad = (float) Math.toRadians(rotationDeg);
+        float cos = Mth.cos(rad);
+        float sin = Mth.sin(rad);
+
+        int centerX = this.width / 2;
+        int centerY = this.height / 2 + 20;
+        int viewRadiusBlocks = (int) Math.min(110, (Math.max(this.width, this.height) / (zoom * 1.4f)));
+
+        record MapTile(float rx, float rz, CachedColumn col) {}
+        List<MapTile> visibleTiles = new ArrayList<>();
+
+        for (CachedColumn col : cacheManager.getAllExplored(dim)) {
+            double dx = col.worldX() - cameraX;
+            double dz = col.worldZ() - cameraZ;
+            if (Math.abs(dx) > viewRadiusBlocks || Math.abs(dz) > viewRadiusBlocks) continue;
+
+            float rx = (float) (dx * cos - dz * sin);
+            float rz = (float) (dx * sin + dz * cos);
+            visibleTiles.add(new MapTile(rx, rz, col));
+        }
+
+        visibleTiles.sort(Comparator.comparingDouble(t -> (t.rx + t.rz)));
+
+        int blockHalf = Math.max(1, Math.round(zoom * 0.65f));
+        double closestMouseDist = Double.MAX_VALUE;
+
+        for (MapTile tile : visibleTiles) {
+            int relY = Mth.clamp(tile.col.y() - 64, -30, 80);
+            int sx = centerX + Math.round((tile.rx - tile.rz) * zoom);
+            int sy = centerY + Math.round(((tile.rx + tile.rz) * 0.5f - relY * 0.55f) * zoom);
+
+            if (sx < -20 || sx > this.width + 20 || sy < 35 || sy > this.height - 20) continue;
+
+            int h = Math.max(2, Math.round((relY + 32) * 0.25f * (zoom / 2.5f)));
+            int topCol = applyShade(tile.col.rgb(), 1.06f);
+            int leftCol = applyShade(tile.col.rgb(), 0.78f);
+            int rightCol = applyShade(tile.col.rgb(), 0.58f);
+
+            graphics.fill(sx - blockHalf, sy, sx, sy + h, leftCol);
+            graphics.fill(sx, sy, sx + blockHalf, sy + h, rightCol);
+            graphics.fill(sx - blockHalf, sy - blockHalf, sx + blockHalf, sy, topCol);
+
+            double distSq = Math.pow(mouseX - sx, 2) + Math.pow(mouseY - sy, 2);
+            if (distSq < closestMouseDist) {
+                closestMouseDist = distSq;
+                hoveredWorldX = tile.col.worldX();
+                hoveredWorldY = tile.col.y();
+                hoveredWorldZ = tile.col.worldZ();
+            }
+        }
+
+        // Render Waypoints on World Map
+        for (Waypoint wp : waypointManager.getWaypointsForDimension(dim)) {
+            if (!wp.isEnabled()) continue;
+            double dx = wp.getX() - cameraX;
+            double dz = wp.getZ() - cameraZ;
+            float rx = (float) (dx * cos - dz * sin);
+            float rz = (float) (dx * sin + dz * cos);
+            int relY = Mth.clamp(wp.getY() - 64, -30, 80);
+
+            int sx = centerX + Math.round((rx - rz) * zoom);
+            int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
+
+            graphics.fill(sx - 4, sy - 4, sx + 4, sy + 4, 0xFF000000);
+            graphics.fill(sx - 3, sy - 3, sx + 3, sy + 3, wp.getColor());
+            graphics.centeredText(this.font, wp.getName(), sx, sy - 14, 0xFFFFFFFF);
+        }
+
+        // Render Player on World Map
+        double pdx = mc.player.getX() - cameraX;
+        double pdz = mc.player.getZ() - cameraZ;
+        float prx = (float) (pdx * cos - pdz * sin);
+        float prz = (float) (pdx * sin + pdz * cos);
+        int prelY = Mth.clamp(mc.player.getBlockY() - 64, -30, 80);
+        int psx = centerX + Math.round((prx - prz) * zoom);
+        int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
+        graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
+
+        // Footer Info Bar
+        graphics.fill(0, this.height - 22, this.width, this.height, 0xCC111622);
+        String footer = String.format(
+                "Cursor: %d, %d, %d  |  Left-Drag: Pan  |  Right-Drag: Rotate 3D  |  Scroll: Zoom  |  Double-Click or [T]: Teleport",
+                hoveredWorldX, hoveredWorldY, hoveredWorldZ
+        );
+        graphics.centeredText(this.font, footer, this.width / 2, this.height - 15, 0xFFD0D8E4);
+
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0) {
+            float rad = (float) Math.toRadians(-rotationDeg);
+            float cos = Mth.cos(rad);
+            float sin = Mth.sin(rad);
+            double isoDx = (dragX / zoom) * 0.5 + (dragY / zoom);
+            double isoDz = -(dragX / zoom) * 0.5 + (dragY / zoom);
+            cameraX -= (isoDx * cos - isoDz * sin);
+            cameraZ -= (isoDx * sin + isoDz * cos);
+            return true;
+        } else if (button == 1) {
+            rotationDeg = (rotationDeg + (float) dragX * 0.6f) % 360.0f;
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        zoom = Mth.clamp(zoom + (float) scrollY * 0.45f, 1.2f, 9.0f);
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (super.mouseClicked(mouseX, mouseY, button)) return true;
+
+        if (button == 0 && mouseY > 36 && mouseY < this.height - 24) {
+            long now = System.currentTimeMillis();
+            if (now - lastClickTime < 300) {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) {
+                    waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
+                    this.onClose();
+                    return true;
+                }
+            }
+            lastClickTime = now;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_T) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
+                this.onClose();
+                return true;
+            }
+        }
+        if (keyCode == GLFW.GLFW_KEY_M) {
+            this.onClose();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    private int applyShade(int rgb, float factor) {
+        int r = Mth.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
+        int g = Mth.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
+        int b = Mth.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+}
