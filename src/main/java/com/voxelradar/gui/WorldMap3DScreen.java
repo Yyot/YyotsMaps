@@ -739,7 +739,7 @@ public class WorldMap3DScreen extends Screen {
 
         for (MapTile tile : visibleTiles) {
             if (heightSliceEnabled && Math.abs(tile.col.y() - heightSliceY) > 8) continue;
-            int relY = Math.clamp(tile.col.y() - cameraY, -30, 80);
+            int relY = (int) Math.clamp(tile.col.y() - cameraY, -30, 80);
             int sx = flatTopDown
                     ? centerX + Math.round(tile.rx * zoom)
                     : centerX + Math.round((tile.rx - tile.rz) * zoom);
@@ -808,8 +808,8 @@ public class WorldMap3DScreen extends Screen {
                     float rx = (float) (dx * cos - dz * sin);
                     float rz = (float) (dx * sin + dz * cos);
                     int sx = centerX + Math.round((rx - rz) * zoom);
-                    int relY = Math.clamp(block.y() - cameraY, -96, 160);
-                    int sy = centerY + Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f) - relY * 0.55f) * zoom);
+                    int relY = (int) Math.clamp(block.y() - cameraY, -96, 160);
+                    int sy = centerY + (int) Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f) - relY * 0.55f) * zoom);
                     int half = Math.max(2, Math.round(zoom * 0.42f));
                     if (sx < 190 || sx > this.width + 24 || sy < 35 || sy > this.height - 20) continue;
                     double distance = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
@@ -828,7 +828,7 @@ public class WorldMap3DScreen extends Screen {
                         float rx = (float) (dx * cos - dz * sin);
                         float rz = (float) (dx * sin + dz * cos);
                         int sx = centerX + Math.round((rx - rz) * zoom);
-                        int sy = centerY + Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
+                        int sy = centerY + (int) Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
                                 - Math.clamp(spawner.y() - cameraY, -96, 160) * 0.55f) * zoom);
                         int marker = Math.max(4, Math.round(zoom * 0.45f));
                         int poiColor = spawner.blockId().endsWith(":spawner") || spawner.blockId().endsWith(":trial_spawner")
@@ -886,10 +886,10 @@ public class WorldMap3DScreen extends Screen {
             double dz = wp.getZ() - cameraZ;
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
-            int relY = Math.clamp(wp.getY() - cameraY, -30, 80);
+            int relY = (int) Math.clamp(wp.getY() - cameraY, -30, 80);
 
             int sx = centerX + Math.round((rx - rz) * zoom);
-            int sy = centerY + Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f) - relY * 0.55f) * zoom);
+            int sy = centerY + (int) Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f) - relY * 0.55f) * zoom);
 
             graphics.fill(sx - 4, sy - 4, sx + 4, sy + 4, 0xFF000000);
             graphics.fill(sx - 3, sy - 3, sx + 3, sy + 3, wp.getColor());
@@ -902,7 +902,7 @@ public class WorldMap3DScreen extends Screen {
             double pdz = mc.player.getZ() - cameraZ;
             float prx = (float) (pdx * cos - pdz * sin);
             float prz = (float) (pdx * sin + pdz * cos);
-            int prelY = Math.clamp(mc.player.getBlockY() - cameraY, -30, 80);
+            int prelY = (int) Math.clamp(mc.player.getBlockY() - cameraY, -30, 80);
             int psx = centerX + Math.round((prx - prz) * zoom);
             int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
             graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
@@ -1102,7 +1102,7 @@ public class WorldMap3DScreen extends Screen {
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
             int sx = centerX + Math.round((rx - rz) * zoom);
-            int sy = centerY + Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
+            int sy = centerY + (int) Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
                     - (section.centerY() - cameraY) * 0.55f) * zoom);
             if (sx < 180 - imageSize || sx > width + imageSize
                     || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
