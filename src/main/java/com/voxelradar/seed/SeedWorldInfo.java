@@ -16,12 +16,7 @@ public final class SeedWorldInfo {
         OptionalLong integrated = getIntegratedWorldSeed();
         if (integrated.isPresent()) return integrated;
         Path file = manualSeedFile();
-        OptionalLong configured = readSeedFile(file);
-        if (configured.isPresent()) return configured;
-        // Backward compatibility: migrate users' former global manual seed as a fallback.
-        Path legacy = Minecraft.getInstance().gameDirectory.toPath().resolve("config")
-                .resolve("voxelradar3d").resolve("manual-seed.txt");
-        return file.equals(legacy) ? OptionalLong.empty() : readSeedFile(legacy);
+        return readSeedFile(file);
     }
 
     private static OptionalLong readSeedFile(Path file) {
