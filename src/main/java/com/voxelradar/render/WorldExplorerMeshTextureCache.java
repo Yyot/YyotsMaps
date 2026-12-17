@@ -23,7 +23,7 @@ public final class WorldExplorerMeshTextureCache {
     private static final int MAX_TEXTURES = 96;
     private static final Map<String, Entry> TEXTURES = new LinkedHashMap<>(128, 0.75f, true);
 
-    private record Entry(long revision, int rotationBucket, Identifier id) {}
+    private record Entry(long revision, int rotationBucket, int lod, Identifier id) {}
     private WorldExplorerMeshTextureCache() {}
 
     public static synchronized Identifier getTexture(WorldExplorerMeshCache.SectionKey key, long revision,
@@ -31,14 +31,14 @@ public final class WorldExplorerMeshTextureCache {
         int rotation = Math.floorMod(Math.round(rotationDeg), 360);
         String cacheKey = key.dimension() + "|" + key.sectionX() + "|" + key.sectionY() + "|" + key.sectionZ();
         Entry old = TEXTURES.get(cacheKey);
-        if (old != null && old.revision == revision && old.rotationBucket == rotation) return old.id;
+        if (old != null && old.revision == revision && old.rotationBucket == rotation && old.lod == mesh.lod()) return old.id;
         Minecraft client = Minecraft.getInstance();
         if (old != null) client.getTextureManager().release(old.id);
         int[] pixels = rasterize(mesh, rotation);
         Identifier id = Identifier.fromNamespaceAndPath("voxelradar3d",
-                "explorer_sections/" + sanitize(cacheKey) + "_" + revision + "_" + rotation);
+                "explorer_sections/" + sanitize(cacheKey) + "_" + revision + "_" + rotation + "_" + mesh.lod());
         client.getTextureManager().registerProvider(id, new ImageProvider(pixels));
-        TEXTURES.put(cacheKey, new Entry(revision, rotation, id));
+        TEXTURES.put(cacheKey, new Entry(revision, rotation, mesh.lod(), id));
         while (TEXTURES.size() > MAX_TEXTURES) {
             String oldest = TEXTURES.keySet().iterator().next();
             Entry removed = TEXTURES.remove(oldest);
