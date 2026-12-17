@@ -68,6 +68,11 @@ public class WorldMap3DScreen extends Screen {
         }).bounds(122, 12, 100, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("TP Here (T)"), btn -> {
+            if (mc.player != null && !selectedDimension.equals(mc.level.dimension().identifier().toString())) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Teleporting across dimensions is not supported by this map action."));
+                return;
+            }
+            if (mc.player != null && !selectedDimension.equals(mc.level.dimension().identifier().toString())) return false;
             if (mc.player != null) {
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
                 this.onClose();
@@ -76,7 +81,7 @@ public class WorldMap3DScreen extends Screen {
 
         this.addRenderableWidget(Button.builder(Component.literal("+ Waypoint Here"), btn -> {
             if (mc.level != null) {
-                String dim = mc.level.dimension().identifier().toString();
+                String dim = selectedDimension;
                 int idx = waypointManager.getWaypointsForDimension(dim).size() + 1;
                 waypointManager.addWaypoint(new Waypoint(
                         "Map Pin #" + idx, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ,
@@ -279,7 +284,7 @@ public class WorldMap3DScreen extends Screen {
         if (event.button() == 1 && event.y() > 36 && event.y() < this.height - 24) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null) {
-                String dim = mc.level.dimension().identifier().toString();
+                String dim = selectedDimension;
                 int idx = waypointManager.getWaypointsForDimension(dim).size() + 1;
                 waypointManager.addWaypoint(new Waypoint(
                         "Map Pin #" + idx, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ,
