@@ -161,7 +161,7 @@ public final class SeedTerrainSampler {
                         generator.buildTerrain(proto, Blender.empty(), randomState,
                                 EmptyStructureManager.INSTANCE, null,
                                 generator.getBiomeSource().possibleBiomes()).join();
-                        chunks.put(ChunkPos.asLong(chunkX, chunkZ), proto);
+                        chunks.put(ChunkPos.pack(chunkX, chunkZ), proto);
                     }
                 }
 
