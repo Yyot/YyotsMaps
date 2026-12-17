@@ -1190,8 +1190,11 @@ public class WorldMap3DScreen extends Screen {
                     - (section.centerY() - cameraY) * 0.55f) * zoom);
             if (sx < 180 - imageSize || sx > width + imageSize
                     || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
+            var modelShapes = section.mesh().lod() == 1
+                    ? com.voxelradar.render.BakedBlockModelRasterizer.captureShapes(section.mesh())
+                    : java.util.Map.<String, com.voxelradar.render.BakedBlockModelRasterizer.ModelShape>of();
             frame.add(new com.voxelradar.render.WorldExplorerOffscreenRenderer.Draw(
-                    section.mesh(), sx, sy, imageSize, Math.round(rotationDeg)));
+                    section.mesh(), sx, sy, imageSize, Math.round(rotationDeg), modelShapes));
         }
         Minecraft client = Minecraft.getInstance();
         com.voxelradar.render.WorldExplorerOffscreenRenderer.submitFrame(frame, width, height, client);
