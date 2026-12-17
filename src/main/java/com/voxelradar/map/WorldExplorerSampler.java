@@ -3,6 +3,8 @@ package com.voxelradar.map;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -21,7 +23,7 @@ public final class WorldExplorerSampler {
 
     public record BlockColumn(int x, int y, int z, int color, String blockId,
                               boolean leaves, boolean log, boolean water) {}
-    public record Spawner(int x, int y, int z, String blockId) {}
+    public record Spawner(int x, int y, int z, String blockId, String mobId) {}
     public record Snapshot(List<BlockColumn> columns, List<Spawner> spawners,
                            int loadedColumns, int missingColumns, int minY, int maxY) {
         public Snapshot {
@@ -76,7 +78,15 @@ public final class WorldExplorerSampler {
                         BlockState state = level.getBlockState(pos);
                         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
                         if (isPointOfInterest(id)) {
-                            spawners.add(new Spawner(x, y, z, id));
+                            String mobId = "unknown";
+                            if (state.is(net.minecraft.world.level.block.Blocks.SPAWNER)
+                                    && level.getBlockEntity(pos) instanceof SpawnerBlockEntity spawnerEntity) {
+                                Entity displayEntity = spawnerEntity.getSpawner().getOrCreateDisplayEntity(level, pos);
+                                if (displayEntity != null) {
+                                    mobId = BuiltInRegistries.ENTITY_TYPE.getKey(displayEntity.getType()).toString();
+                                }
+                            }
+                            spawners.add(new Spawner(x, y, z, id, mobId));
                             break;
                         }
                     }
