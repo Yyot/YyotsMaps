@@ -81,6 +81,7 @@ public class WorldMap3DScreen extends Screen {
     private List<DetailSection> detailSections = List.of();
     private int detailMeshLod = 0;
     private long detailMeshRequestId = 0L;
+    private long seedPreviewRequestId = 0L;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -291,6 +292,7 @@ public class WorldMap3DScreen extends Screen {
                 return;
             }
             long previewSeed = seed.getAsLong();
+            long requestId = ++seedPreviewRequestId;
             mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Building an isolated seed/dimension preview (no live chunks will be touched)..."));
             server.execute(() -> {
                 try {
@@ -301,6 +303,7 @@ public class WorldMap3DScreen extends Screen {
                             com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
                                     context, previewSeed, originX, originZ, 24, originY + 48, 96, 2))
                             .whenComplete((preview, error) -> mc.execute(() -> {
+                                if (requestId != seedPreviewRequestId || mc.gui.screen() != this) return;
                                 if (error != null) {
                                     Throwable cause = error.getCause() == null ? error : error.getCause();
                                     if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
@@ -1058,6 +1061,7 @@ public class WorldMap3DScreen extends Screen {
     @Override
     public void onClose() {
         detailMeshRequestId++;
+        seedPreviewRequestId++;
         if (detachedCamera) flatTopDown = flatTopDownBeforeCamera;
         detachedCamera = false;
         clearCameraInput();
