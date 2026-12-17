@@ -47,7 +47,7 @@ public final class PreviewWorldGenLevel implements InvocationHandler {
     private final int seaLevel;
     private final RandomSource random;
     private final WorldBorder border = new WorldBorder();
-    private final Level proxy;
+    private final net.minecraft.world.level.WorldGenLevel proxy;
 
     private PreviewWorldGenLevel(Map<Long, ProtoChunk> chunks, LevelHeightAccessor height,
                                  NoiseBiomeResolver biomes, RegistryAccess registries,
@@ -63,7 +63,8 @@ public final class PreviewWorldGenLevel implements InvocationHandler {
         this.seed = seed;
         this.seaLevel = seaLevel;
         this.random = RandomSource.create(seed);
-        this.proxy = (Level) Proxy.newProxyInstance(Level.class.getClassLoader(),
+        this.proxy = (net.minecraft.world.level.WorldGenLevel) Proxy.newProxyInstance(
+                net.minecraft.world.level.WorldGenLevel.class.getClassLoader(),
                 new Class<?>[]{net.minecraft.world.level.WorldGenLevel.class}, this);
     }
 
@@ -76,7 +77,7 @@ public final class PreviewWorldGenLevel implements InvocationHandler {
     }
 
     private net.minecraft.world.level.WorldGenLevel proxyWorld() {
-        return (net.minecraft.world.level.WorldGenLevel) proxy;
+        return proxy;
     }
 
     private ProtoChunk chunkAt(int x, int z) {
