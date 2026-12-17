@@ -75,7 +75,7 @@ public final class PreviewGenerationEngine {
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(
                     new WorldExplorerMeshCache.Block(Math.floorMod(block.x(), 16),
                             Math.floorMod(block.y(), 16), Math.floorMod(block.z(), 16),
-                            block.color(), block.blockId(), !block.water()));
+                            block.color(), block.blockId(), block.stateKey(), !block.water()));
         }
         List<SectionMesh> result = new ArrayList<>(grouped.size());
         for (var entry : grouped.entrySet()) {
