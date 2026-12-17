@@ -12,8 +12,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Bounded, preview-only CPU generation pipeline. Tasks receive immutable block
- * snapshots and never touch Minecraft worlds, chunks, registries, or GL state.
+ * Bounded preview-only CPU pipeline. Workers may sample immutable, dimension-
+ * scoped generator inputs with a fresh per-seed RandomState, or mesh immutable
+ * block snapshots. They never access live chunks/world state or OpenGL.
  * GPU texture creation remains on the client/render thread.
  */
 public final class PreviewGenerationEngine {
@@ -86,7 +87,9 @@ public final class PreviewGenerationEngine {
         return List.copyOf(result);
     }
 
-    public static java.util.concurrent.Executor executor() { return EXECUTOR; }
+    public static <T> CompletableFuture<T> submit(java.util.function.Supplier<T> task) {
+        return CompletableFuture.supplyAsync(task, EXECUTOR);
+    }
     public static int workerCount() { return WORKERS; }
     public static int queuedTasks() { return EXECUTOR.getQueue().size(); }
     public static void shutdown() { EXECUTOR.shutdown(); }
