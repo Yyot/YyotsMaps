@@ -39,15 +39,12 @@ public final class SeedStructureFinder {
      * start and biome eligibility checks; only successful starts are returned.
      * This is still preview-only: no chunks are loaded, written, or decorated.
      */
-    public static int findSeedCandidates(ServerLevel level, long seed, BlockPos origin,
-                                         int radiusChunks, WaypointManager waypoints) {
-        if (!level.getServer().isSameThread()) {
-            throw new IllegalStateException("Structure preview context must be built on the server thread");
-        }
-        var generator = level.getChunkSource().getGenerator();
-        var registryAccess = level.registryAccess();
-        var noises = registryAccess.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE);
-        var height = net.minecraft.world.level.LevelHeightAccessor.create(level.getMinY(), level.getHeight());
+    public static Preview findSeedCandidates(SeedTerrainSampler.Context context, long seed,
+                                               BlockPos origin, int radiusChunks) {
+        var generator = context.generator();
+        var registryAccess = context.registries();
+        var noises = context.noises();
+        var height = context.height();
         var randomState = net.minecraft.world.level.levelgen.RandomState.createForGenerator(
                 noises, seed, generator, height);
         List<StructurePreview> previews = new java.util.ArrayList<>();
@@ -60,7 +57,6 @@ public final class SeedStructureFinder {
             int centerChunkX = Math.floorDiv(origin.getX(), 16);
             int centerChunkZ = Math.floorDiv(origin.getZ(), 16);
             int radius = Math.clamp(radiusChunks, 8, 48);
-            int examined = 0;
             for (int cx = centerChunkX - radius; cx <= centerChunkX + radius; cx++) {
                 for (int cz = centerChunkZ - radius; cz <= centerChunkZ + radius; cz++) {
                     var chunkPos = new net.minecraft.world.level.ChunkPos(cx, cz);
@@ -69,8 +65,7 @@ public final class SeedStructureFinder {
                         if (!set.placement().isStructureChunk(structureState, cx, cz)
                                 || !set.placement().applyAdditionalChunkRestrictions(cx, cz, seed)) continue;
                         var start = set.tryGenerateStartInChunk(generator, registryAccess, structureState,
-                                chunkPos, height, level.getStructureTemplateManager(), level.dimension(),
-                                climateSampler);
+                                chunkPos, height, context.templates(), context.dimensionKey(), climateSampler);
                         if (start == null || start.getPieces().isEmpty()) continue;
                         var structure = start.getStructure();
                         var entry = set.structures().stream()
@@ -95,22 +90,17 @@ public final class SeedStructureFinder {
                                 .map(part -> Character.toUpperCase(part.charAt(0)) + part.substring(1))
                                 .collect(java.util.stream.Collectors.joining(" "));
                         previews.add(new StructurePreview(id, label, bounds, pieces));
-                        int index = waypoints.getWaypointsForDimension(level.dimension().identifier().toString()).size() + 1;
-                        waypoints.addWaypoint(new Waypoint(label, (box.minX() + box.maxX()) / 2,
-                                box.minY(), (box.minZ() + box.maxZ()) / 2,
-                                WaypointManager.pickColor(index), level.dimension().identifier().toString(),
-                                true, "Validated Seed Structures"));
                         if (previews.size() >= 256) {
-                            latestPreview = new Preview(seed, level.dimension().identifier().toString(), previews);
-                            return previews.size();
+                            Preview result = new Preview(seed, context.dimension(), previews);
+                            latestPreview = result;
+                            return result;
                         }
                     }
-                    // Bound the worst-case work if a datapack supplies many structure sets.
-                    if (++examined > (radius * 2 + 1) * (radius * 2 + 1)) break;
                 }
             }
-            latestPreview = new Preview(seed, level.dimension().identifier().toString(), previews);
-            return previews.size();
+            Preview result = new Preview(seed, context.dimension(), previews);
+            latestPreview = result;
+            return result;
         } finally {
             randomState.garbageCollect();
         }
