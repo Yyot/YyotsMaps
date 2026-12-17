@@ -91,7 +91,8 @@ public class Minimap3DRenderer {
                 CachedColumn col = cacheManager.sampleAndCacheColumn(level, worldX, worldZ, py, activeCaveMode);
                 if (col == null) continue;
 
-                int dy = Math.clamp(col.y() - py, -16, 20);
+                // Keep the live cave slice centered on the player's current Y, with more room below.
+                int dy = Math.clamp(col.y() - py, -24, 8);
                 int topColor = applyShade(col.rgb(), activeCaveMode ? 0.92f : 1.06f);
                 int leftColor = applyShade(col.rgb(), 0.78f);
                 int rightColor = applyShade(col.rgb(), 0.58f);
@@ -180,7 +181,7 @@ public class Minimap3DRenderer {
                 continue;
             }
 
-            int columnHeight = Math.max(2, Math.round((p.col.dy + 18) * 0.42f));
+            int columnHeight = Math.max(2, Math.round((p.col.dy + 26) * 0.42f));
 
             graphics.fill(isoX - 2, isoY, isoX, isoY + columnHeight, p.col.leftColor);
             graphics.fill(isoX, isoY, isoX + 2, isoY + columnHeight, p.col.rightColor);
