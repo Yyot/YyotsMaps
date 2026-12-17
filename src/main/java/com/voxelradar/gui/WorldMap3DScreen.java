@@ -61,6 +61,7 @@ public class WorldMap3DScreen extends Screen {
     private int detailCenterZ = Integer.MIN_VALUE;
     private int detailCutY = Integer.MIN_VALUE;
     private String hoveredBlockId = "unknown";
+    private boolean seedPreviewActive = false;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -244,6 +245,104 @@ public class WorldMap3DScreen extends Screen {
         }
 
         if (activeTab == 2) {
+        this.addRenderableWidget(Button.builder(Component.literal("Seed 3D Terrain Preview"), btn -> {
+            var server = mc.getSingleplayerServer();
+            if (server == null || mc.player == null) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native seed terrain preview requires the matching singleplayer world."));
+                return;
+            }
+            String dimension = selectedDimension;
+            int originX = mc.player.getBlockX();
+            int originY = mc.player.getBlockY();
+            int originZ = mc.player.getBlockZ();
+            Object key = switch (dimension) {
+                case "minecraft:the_nether" -> Level.NETHER;
+                case "minecraft:the_end" -> Level.END;
+                default -> Level.OVERWORLD;
+            };
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling native seed terrain without generating or saving chunks..."));
+            server.execute(() -> {
+                try {
+                    var level = server.getLevel((net.minecraft.resources.ResourceKey<Level>) key);
+                    if (level == null) throw new IllegalStateException("Dimension is not available");
+                    var preview = com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
+                            level, originX, originZ, 24, originY + 48, 96, 2);
+                    List<WorldExplorerSampler.BlockColumn> display = new ArrayList<>(preview.blocks().size());
+                    for (var block : preview.blocks()) {
+                        String path = block.blockId().substring(block.blockId().indexOf(':') + 1);
+                        display.add(new WorldExplorerSampler.BlockColumn(block.x(), block.y(), block.z(),
+                                block.color(), block.blockId(), path.contains("leaves"), path.contains("log"), false));
+                    }
+                    var snapshot = new WorldExplorerSampler.Snapshot(display, List.of(),
+                            preview.sampledColumns(), 0, preview.minY(), preview.maxY());
+                    mc.execute(() -> {
+                        detailSnapshot = snapshot;
+                        detailSnapshotAt = System.nanoTime();
+                        detailCenterX = originX;
+                        detailCenterZ = originZ;
+                        detailCutY = originY + 48;
+                        detailDepth = 96;
+                        seedPreviewActive = true;
+                        showLiveBlocks = true;
+                        flatTopDown = false;
+                        zoom = Math.max(zoom, 7.0f);
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Loaded " +
+                                snapshot.columns().size() + " base-terrain blocks. Trees, structures and decoration are not part of noise preview."));
+                    });
+                } catch (Exception ex) {
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Seed terrain preview failed: " + ex.getMessage()));
+                    });
+                }
+            });
+        }).bounds(12, 184, 166, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Inspect Saved Region"), btn -> {
+            if (mc.player == null) return;
+            var directory = SeedWorldInfo.getRegionDirectory(selectedDimension);
+            if (directory.isEmpty()) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Open the matching singleplayer save to inspect its Anvil data."));
+                return;
+            }
+            int x = mc.player.getBlockX(), y = mc.player.getBlockY(), z = mc.player.getBlockZ();
+            var regionFile = directory.get().resolve("r." + Math.floorDiv(Math.floorDiv(x, 16), 32)
+                    + "." + Math.floorDiv(Math.floorDiv(z, 16), 32) + ".mca");
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Reading exact saved block palettes and block entities..."));
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    var chunks = AnvilRegionReader.readDetailedRegion(regionFile);
+                    int blockCount = 0;
+                    List<String> spawners = new ArrayList<>();
+                    for (var chunk : chunks) {
+                        for (var block : chunk.blocks()) {
+                            if (Math.abs(block.x() - x) <= 64 && Math.abs(block.z() - z) <= 64
+                                    && Math.abs(block.y() - y) <= 96) blockCount++;
+                        }
+                        for (var entity : chunk.blockEntities()) {
+                            if (entity.type().contains("spawner")
+                                    && Math.abs(entity.x() - x) <= 128 && Math.abs(entity.z() - z) <= 128) {
+                                spawners.add(entity.x() + " " + entity.y() + " " + entity.z() + ": " + entity.mobId());
+                            }
+                        }
+                    }
+                    String nearest = spawners.isEmpty() ? "No spawner block entities found in this region."
+                            : String.join(" | ", spawners.subList(0, Math.min(3, spawners.size())));
+                    return "Read " + blockCount + " saved blocks within 64 blocks. Spawners: " + nearest;
+                } catch (Exception ex) {
+                    throw new java.util.concurrent.CompletionException(ex);
+                }
+            }).whenComplete((summary, error) -> mc.execute(() -> {
+                if (mc.player == null) return;
+                if (error != null) {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Saved-region inspection failed: " + cause.getMessage()));
+                } else {
+                    mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] " + summary));
+                }
+            }));
+        }).bounds(12, 208, 166, 20).build());
+        }
+
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension) || mc.player == null) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] 5x5 slime clusters are Overworld-only."));
@@ -396,6 +495,7 @@ public class WorldMap3DScreen extends Screen {
                 showLiveBlocks = !showLiveBlocks;
                 btn.setMessage(Component.literal(showLiveBlocks ? "Live Blocks: ON" : "Live Blocks: OFF"));
                 detailSnapshot = null;
+                seedPreviewActive = false;
             }).bounds(12, 208, 166, 20).build());
             this.addRenderableWidget(Button.builder(Component.literal("POIs: ON"), btn -> {
                 showSpawnerMarkers = !showSpawnerMarkers;
@@ -448,7 +548,8 @@ public class WorldMap3DScreen extends Screen {
         int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
         boolean liveDetailView = !flatTopDown && showLiveBlocks && zoom >= 7.0f
-                && mc.level instanceof ClientLevel && dim.equals(mc.level.dimension().identifier().toString());
+                && (seedPreviewActive || (mc.level instanceof ClientLevel
+                && dim.equals(mc.level.dimension().identifier().toString())));
         if (!flatTopDown) {
             int detailStride = zoom < 1.5f ? 4 : zoom < 2.5f ? 2 : 1;
             for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ, detailStride)) {
@@ -535,9 +636,9 @@ public class WorldMap3DScreen extends Screen {
             int sampleZ = (int) Math.floor(cameraZ);
             int cutY = heightSliceEnabled ? heightSliceY : mc.player.getBlockY() + 96;
             long now = System.nanoTime();
-            boolean refresh = detailSnapshot == null || now - detailSnapshotAt > 750_000_000L
+            boolean refresh = !seedPreviewActive && (detailSnapshot == null || now - detailSnapshotAt > 750_000_000L
                     || Math.abs(sampleX - detailCenterX) >= 2 || Math.abs(sampleZ - detailCenterZ) >= 2
-                    || cutY != detailCutY;
+                    || cutY != detailCutY);
             if (refresh) {
                 int radius = Math.clamp(viewRadiusBlocks, 8, 20);
                 detailSnapshot = WorldExplorerSampler.capture((ClientLevel) mc.level, sampleX, sampleZ,
