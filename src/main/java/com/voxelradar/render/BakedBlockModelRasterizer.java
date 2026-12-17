@@ -3,10 +3,10 @@ package com.voxelradar.render;
 import com.voxelradar.map.WorldExplorerMeshCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
-import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.entity.DisplayRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -53,7 +53,7 @@ public final class BakedBlockModelRasterizer {
             if (block == null) return new ModelShape(List.of());
             BlockState state = block.defaultBlockState();
             BlockModelRenderState renderState = new BlockModelRenderState();
-            client.getBlockModelResolver().update(renderState, state, new BlockDisplayContext());
+            getResolver(client).update(renderState, state, DisplayRenderer.BLOCK_DISPLAY_CONTEXT);
             List<BlockStateModelPart> parts = renderState.setupModel(null, false);
             LinkedHashSet<BakedQuad> quads = new LinkedHashSet<>();
             for (BlockStateModelPart part : parts) {
@@ -62,13 +62,7 @@ public final class BakedBlockModelRasterizer {
             }
             List<Triangle> triangles = new ArrayList<>(quads.size() * 2);
             for (BakedQuad quad : quads) {
-                TextureAtlasSprite sprite = quad.materialInfo().sprite();
-                int color = sampleSprite(sprite);
-                int tintIndex = quad.materialInfo().tintIndex();
-                if (quad.materialInfo().isTinted() && tintIndex >= 0 && client.level != null) {
-                    int tint = client.getBlockColors().getColor(state, client.level, BlockPos.ZERO, tintIndex);
-                    if (tint != -1) color = multiply(color, tint);
-                }
+                int color = fallbackColor(blockId);
                 if (quad.direction() != null) {
                     float shade = quad.direction() == Direction.UP ? 1.0f
                             : quad.direction() == Direction.DOWN ? 0.55f
@@ -92,26 +86,18 @@ public final class BakedBlockModelRasterizer {
         return new Vertex(p.x(), p.y(), p.z(), color);
     }
 
-    private static int sampleSprite(TextureAtlasSprite sprite) {
-        var contents = sprite.contents();
-        int width = Math.max(1, contents.width()), height = Math.max(1, contents.height());
-        int[][] points = {{width / 2, height / 2}, {width / 4, height / 4},
-                {(width * 3) / 4, height / 4}, {width / 4, (height * 3) / 4},
-                {(width * 3) / 4, (height * 3) / 4}};
-        long a = 0, r = 0, g = 0, b = 0;
-        int n = 0;
-        for (int[] point : points) {
-            int color = sprite.getPixelARGB(0, Math.clamp(point[0], 0, width - 1),
-                    Math.clamp(point[1], 0, height - 1));
-            if ((color >>> 24) < 24) continue;
-            a += (color >>> 24) & 255;
-            r += (color >>> 16) & 255;
-            g += (color >>> 8) & 255;
-            b += color & 255;
-            n++;
-        }
-        if (n == 0) return 0;
-        return ((int) (a / n) << 24) | ((int) (r / n) << 16) | ((int) (g / n) << 8) | (int) (b / n);
+    private static int fallbackColor(String id) {
+        String path = id.substring(id.indexOf(':') + 1);
+        int hash = path.hashCode();
+        int r = 72 + Math.floorMod(hash, 150);
+        int g = 72 + Math.floorMod(hash >>> 8, 150);
+        int b = 72 + Math.floorMod(hash >>> 16, 150);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static BlockModelResolver getResolver(Minecraft client) {
+        return ((com.voxelradar.mixin.EntityRenderDispatcherAccessor)
+                client.getEntityRenderDispatcher()).voxelradar$getBlockModelResolver();
     }
 
     public static int[] rasterize(WorldExplorerMeshCache.Mesh mesh, int rotationDeg,
