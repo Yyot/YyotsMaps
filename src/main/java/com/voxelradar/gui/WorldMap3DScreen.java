@@ -508,21 +508,41 @@ public class WorldMap3DScreen extends Screen {
                 case "minecraft:the_end" -> Level.END;
                 default -> Level.OVERWORLD;
             };
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Scanning seed-based structure placements (candidates, not generated chunks)..."));
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Generating and validating structure starts for seed " + seedValue + "..."));
             server.execute(() -> {
                 try {
                     var targetLevel = server.getLevel(dimensionKey);
                     if (targetLevel == null) throw new IllegalStateException("Selected dimension is not available");
-                    int found = com.voxelradar.seed.SeedStructureFinder.findSeedCandidates(
-                            targetLevel, seedValue, origin, 48, waypointManager);
-                    mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added "
-                                + found + " potential structure placements for seed " + seedValue
-                                + " as map pins. Candidates still require biome/start validation."));
-                    });
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(targetLevel);
+                    com.voxelradar.map.PreviewGenerationEngine.submit(() ->
+                            com.voxelradar.seed.SeedStructureFinder.findSeedCandidates(
+                                    context, seedValue, origin, 48))
+                            .whenComplete((preview, error) -> mc.execute(() -> {
+                                if (error != null) {
+                                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                                    if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                            "§c[VoxelRadar] Structure prediction failed: " + cause.getMessage()));
+                                    return;
+                                }
+                                int found = 0;
+                                for (var structure : preview.structures()) {
+                                    var bounds = structure.bounds();
+                                    int index = waypointManager.getWaypointsForDimension(preview.dimension()).size() + 1;
+                                    waypointManager.addWaypoint(new Waypoint(structure.label(),
+                                            (bounds.minX() + bounds.maxX()) / 2, bounds.minY(),
+                                            (bounds.minZ() + bounds.maxZ()) / 2,
+                                            WaypointManager.pickColor(index), preview.dimension(),
+                                            true, "Validated Seed Structures"));
+                                    found++;
+                                }
+                                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                        "§a[VoxelRadar] Validated " + found + " real structure starts and their pieces for seed "
+                                                + seedValue + ". Bounds are drawn on the map."));
+                            }));
                 } catch (Exception ex) {
                     mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Structure prediction failed: " + ex.getMessage()));
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                "§c[VoxelRadar] Structure prediction failed: " + ex.getMessage()));
                     });
                 }
             });
