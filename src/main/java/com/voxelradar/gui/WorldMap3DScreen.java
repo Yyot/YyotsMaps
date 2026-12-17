@@ -269,6 +269,28 @@ public class WorldMap3DScreen extends Screen {
         }
 
         if (activeTab == 2) {
+        this.addRenderableWidget(Button.builder(Component.literal("Seed Structures"), btn -> {
+            var server = mc.getSingleplayerServer();
+            if (server == null || mc.player == null) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native structure prediction requires singleplayer."));
+                return;
+            }
+            String targetDimension = selectedDimension;
+            BlockPos origin = mc.player.blockPosition();
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Searching native structure placements..."));
+            server.execute(() -> {
+                try {
+                    int found = com.voxelradar.seed.SeedStructureFinder.findNearestForTags(server, targetDimension, origin, waypointManager);
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added " + found + " native structure locations as map pins."));
+                    });
+                } catch (Exception ex) {
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Structure prediction failed: " + ex.getMessage()));
+                    });
+                }
+            });
+        }).bounds(12, 160, 166, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) {
@@ -354,6 +376,8 @@ public class WorldMap3DScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
+        graphics.fill(0, 0, 190, this.height - 22, 0xF0141922);
+        graphics.fill(0, 0, 190, 34, 0xFF202A38);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
