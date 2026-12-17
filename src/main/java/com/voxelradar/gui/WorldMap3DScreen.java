@@ -47,6 +47,7 @@ public class WorldMap3DScreen extends Screen {
     private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private int dimensionIndex = 0;
     private boolean flatTopDown = false;
+    private int activeTab = 0;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -65,17 +66,35 @@ public class WorldMap3DScreen extends Screen {
             selectedDimension = current;
         }
 
+        this.addRenderableWidget(Button.builder(Component.literal("Map"), btn -> {
+            activeTab = 0;
+            rebuildWidgets();
+        }).bounds(12, 12, 52, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Layers"), btn -> {
+            activeTab = 1;
+            rebuildWidgets();
+        }).bounds(68, 12, 52, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Data"), btn -> {
+            activeTab = 2;
+            rebuildWidgets();
+        }).bounds(124, 12, 52, 20).build());
+
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
             mc.setScreenAndShow(new WaypointManagerScreen(waypointManager, this));
-        }).bounds(12, 12, 105, 20).build());
+        }).bounds(12, 12, 105, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Center Player"), btn -> {
             if (mc.player != null) {
                 this.cameraX = mc.player.getX();
                 this.cameraZ = mc.player.getZ();
             }
-        }).bounds(122, 12, 100, 20).build());
+        }).bounds(122, 12, 100, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("TP Here (T)"), btn -> {
             if (mc.player != null && !selectedDimension.equals(mc.level.dimension().identifier().toString())) {
                 mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Teleporting across dimensions is not supported by this map action."));
@@ -85,8 +104,10 @@ public class WorldMap3DScreen extends Screen {
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
                 this.onClose();
             }
-        }).bounds(227, 12, 95, 20).build());
+        }).bounds(227, 12, 95, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("+ Waypoint Here"), btn -> {
             if (mc.level != null) {
                 String dim = selectedDimension;
@@ -96,49 +117,67 @@ public class WorldMap3DScreen extends Screen {
                         WaypointManager.pickColor(idx), dim, true
                 ));
             }
-        }).bounds(327, 12, 115, 20).build());
+        }).bounds(327, 12, 115, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Find"), btn ->
                 mc.setScreenAndShow(new ExplorerToolsScreen(this)))
-                .bounds(447, 12, 64, 20).build());
+                .bounds(447, 12, 64, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Pins: ON"), btn -> {
             showWaypoints = !showWaypoints;
             btn.setMessage(Component.literal(showWaypoints ? "Pins: ON" : "Pins: OFF"));
-        }).bounds(516, 12, 78, 20).build());
+        }).bounds(516, 12, 78, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Copy Coords"), btn -> {
             mc.keyboardHandler.setClipboard(hoveredWorldX + " " + (hoveredWorldY + 1) + " " + hoveredWorldZ);
             if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Cursor coordinates copied"));
-        }).bounds(599, 12, 100, 20).build());
+        }).bounds(599, 12, 100, 20).build())
+        };
 
+        if (activeTab == 0) {
         this.addRenderableWidget(Button.builder(Component.literal("Dimension: " + dimensionLabel(selectedDimension)), btn -> {
             dimensionIndex = (dimensionIndex + 1) % DIMENSIONS.length;
             selectedDimension = DIMENSIONS[dimensionIndex];
             btn.setMessage(Component.literal("Dimension: " + dimensionLabel(selectedDimension)));
             showSlimeChunks = false;
-        }).bounds(705, 36, 120, 20).build());
+        }).bounds(705, 36, 120, 20).build())
+        };
 
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Biomes: OFF"), btn -> {
             showBiomeOverlay = !showBiomeOverlay;
             btn.setMessage(Component.literal(showBiomeOverlay ? "Biomes: ON" : "Biomes: OFF"));
-        }).bounds(12, 38, 92, 20).build());
+        }).bounds(12, 38, 92, 20).build())
+        };
 
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Height: OFF"), btn -> {
             heightSliceEnabled = !heightSliceEnabled;
             if (mc.player != null) heightSliceY = mc.player.getBlockY();
             btn.setMessage(Component.literal(heightSliceEnabled ? "Height: " + heightSliceY : "Height: OFF"));
-        }).bounds(109, 38, 110, 20).build());
+        }).bounds(109, 38, 110, 20).build())
+        };
 
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Y -16"), btn -> {
             heightSliceY -= 16;
             heightSliceEnabled = true;
-        }).bounds(224, 38, 55, 20).build());
+        }).bounds(224, 38, 55, 20).build())
+        };
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Y +16"), btn -> {
             heightSliceY += 16;
             heightSliceEnabled = true;
-        }).bounds(282, 38, 55, 20).build());
+        }).bounds(282, 38, 55, 20).build())
+        };
 
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Export Map"), btn -> {
             try {
                 var file = cacheManager.exportCurrentDimension(selectedDimension);
@@ -146,8 +185,10 @@ public class WorldMap3DScreen extends Screen {
             } catch (Exception ex) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Export failed: " + ex.getMessage()));
             }
-        }).bounds(342, 38, 92, 20).build());
+        }).bounds(342, 38, 92, 20).build())
+        };
 
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Import Latest"), btn -> {
             try {
                 int count = cacheManager.importLatestExport(selectedDimension);
@@ -155,8 +196,10 @@ public class WorldMap3DScreen extends Screen {
             } catch (Exception ex) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Import failed: " + ex.getMessage()));
             }
-        }).bounds(439, 38, 105, 20).build());
+        }).bounds(439, 38, 105, 20).build())
+        };
 
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Import Local Save"), btn -> {
             var regionDirectory = SeedWorldInfo.getRegionDirectory(selectedDimension);
             if (regionDirectory.isEmpty()) {
@@ -184,8 +227,10 @@ public class WorldMap3DScreen extends Screen {
                                     + " surface columns from local region files. Biome colors are approximate."));
                         }
                     }));
-        }).bounds(550, 38, 145, 20).build());
+        }).bounds(550, 38, 145, 20).build())
+        };
 
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("5x5 Cluster Search"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension) || mc.player == null) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] 5x5 slime clusters are Overworld-only."));
@@ -219,8 +264,10 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Best 5x5 pattern: " + best.slimeCount()
                     + "/25 slime chunks | center " + best.centerBlockX() + ", " + best.centerBlockZ()
                     + " | " + pattern));
-        }).bounds(705, 60, 145, 20).build());
+        }).bounds(705, 60, 145, 20).build())
+        };
 
+        if (activeTab == 2) {
         this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) {
@@ -263,12 +310,16 @@ public class WorldMap3DScreen extends Screen {
                     });
                 }
             });
-        }).bounds(705, 84, 145, 20).build());
+        }).bounds(705, 84, 145, 20).build())
+        };
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("View: 3D"), btn -> {
             flatTopDown = !flatTopDown;
             btn.setMessage(Component.literal(flatTopDown ? "View: Flat" : "View: 3D"));
-        }).bounds(12, 62, 90, 20).build());
+        }).bounds(12, 62, 90, 20).build())
+        };
 
+        if (activeTab == 1) {
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
@@ -289,7 +340,8 @@ public class WorldMap3DScreen extends Screen {
             activeSlimeSeed = seed.getAsLong();
             showSlimeChunks = !showSlimeChunks;
             btn.setMessage(Component.literal(showSlimeChunks ? "Slime: ON" : "Slime: OFF"));
-        }).bounds(705, 12, 90, 20).build());
+        }).bounds(705, 12, 90, 20).build())
+        };
     }
 
     @Override
