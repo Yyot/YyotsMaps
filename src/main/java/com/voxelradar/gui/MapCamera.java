@@ -18,7 +18,7 @@ public final class MapCamera {
     private double velocityY;
     private double velocityZ;
     private float yaw = 45.0f;
-    private float pitch = -35.0f;
+    private float pitch = 35.0f;
 
     public void setPosition(double x, double y, double z) {
         this.x = x;
@@ -85,6 +85,11 @@ public final class MapCamera {
     public double z() { return z; }
     public float yaw() { return yaw; }
     public float pitch() { return pitch; }
+
+    /** Vertical projection factor: looking down reveals more of the map surface. */
+    public float pitchProjection() {
+        return Math.max(0.12f, (float) Math.sin(Math.toRadians(pitch)));
+    }
 
     public double speed() {
         return Math.sqrt(velocityX * velocityX + velocityY * velocityY + velocityZ * velocityZ);
