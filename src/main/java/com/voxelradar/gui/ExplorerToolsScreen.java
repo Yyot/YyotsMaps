@@ -18,22 +18,36 @@ public class ExplorerToolsScreen extends Screen {
 
     private record LocateEntry(String label, String command, String kind) {}
 
+    // The finder mirrors the structure families exposed by WKD World Explorer.
+    // These are vanilla /locate identifiers, so the active game/server remains authoritative.
     private static final List<LocateEntry> STRUCTURES = List.of(
-            new LocateEntry("Village", "locate structure minecraft:village_plains", "Structure"),
+            new LocateEntry("Village (Plains)", "locate structure minecraft:village_plains", "Structure"),
+            new LocateEntry("Village (Desert)", "locate structure minecraft:village_desert", "Structure"),
+            new LocateEntry("Village (Savanna)", "locate structure minecraft:village_savanna", "Structure"),
+            new LocateEntry("Village (Snowy)", "locate structure minecraft:village_snowy", "Structure"),
+            new LocateEntry("Village (Taiga)", "locate structure minecraft:village_taiga", "Structure"),
             new LocateEntry("Stronghold", "locate structure minecraft:stronghold", "Structure"),
-            new LocateEntry("Ancient City", "locate structure minecraft:ancient_city", "Structure"),
             new LocateEntry("Woodland Mansion", "locate structure minecraft:mansion", "Structure"),
-            new LocateEntry("Trial Chambers", "locate structure minecraft:trial_chambers", "Structure"),
-            new LocateEntry("Pillager Outpost", "locate structure minecraft:pillager_outpost", "Structure"),
             new LocateEntry("Ocean Monument", "locate structure minecraft:monument", "Structure"),
-            new LocateEntry("Jungle Temple", "locate structure minecraft:jungle_pyramid", "Structure"),
+            new LocateEntry("Pillager Outpost", "locate structure minecraft:pillager_outpost", "Structure"),
+            new LocateEntry("Ancient City", "locate structure minecraft:ancient_city", "Structure"),
+            new LocateEntry("Trial Chambers", "locate structure minecraft:trial_chambers", "Structure"),
+            new LocateEntry("Trail Ruins", "locate structure minecraft:trail_ruins", "Structure"),
             new LocateEntry("Desert Pyramid", "locate structure minecraft:desert_pyramid", "Structure"),
-            new LocateEntry("Mineshaft", "locate structure minecraft:mineshaft", "Structure"),
-            new LocateEntry("Bastion", "locate structure minecraft:bastion_remnant", "Structure"),
-            new LocateEntry("Nether Fortress", "locate structure minecraft:fortress", "Structure"),
-            new LocateEntry("End City", "locate structure minecraft:end_city", "Structure"),
+            new LocateEntry("Jungle Temple", "locate structure minecraft:jungle_pyramid", "Structure"),
+            new LocateEntry("Witch Hut", "locate structure minecraft:swamp_hut", "Structure"),
+            new LocateEntry("Igloo", "locate structure minecraft:igloo", "Structure"),
+            new LocateEntry("Shipwreck", "locate structure minecraft:shipwreck", "Structure"),
+            new LocateEntry("Ocean Ruin (Cold)", "locate structure minecraft:ocean_ruin_cold", "Structure"),
+            new LocateEntry("Ocean Ruin (Warm)", "locate structure minecraft:ocean_ruin_warm", "Structure"),
             new LocateEntry("Buried Treasure", "locate structure minecraft:buried_treasure", "Structure"),
-            new LocateEntry("Shipwreck", "locate structure minecraft:shipwreck", "Structure")
+            new LocateEntry("Mineshaft", "locate structure minecraft:mineshaft", "Structure"),
+            new LocateEntry("Mesa Mineshaft", "locate structure minecraft:mineshaft_mesa", "Structure"),
+            new LocateEntry("Ruined Portal", "locate structure minecraft:ruined_portal", "Structure"),
+            new LocateEntry("Nether Fortress", "locate structure minecraft:fortress", "Structure"),
+            new LocateEntry("Bastion Remnant", "locate structure minecraft:bastion_remnant", "Structure"),
+            new LocateEntry("Nether Fossil", "locate structure minecraft:nether_fossil", "Structure"),
+            new LocateEntry("End City", "locate structure minecraft:end_city", "Structure")
     );
 
     private static final List<LocateEntry> BIOMES = List.of(
