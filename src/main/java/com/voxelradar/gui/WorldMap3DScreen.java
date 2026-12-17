@@ -44,6 +44,7 @@ public class WorldMap3DScreen extends Screen {
     private String selectedDimension = "minecraft:overworld";
     private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private int dimensionIndex = 0;
+    private boolean flatTopDown = false;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -218,6 +219,11 @@ public class WorldMap3DScreen extends Screen {
                     + " | " + pattern));
         }).bounds(705, 60, 145, 20).build());
 
+        this.addRenderableWidget(Button.builder(Component.literal("View: 3D"), btn -> {
+            flatTopDown = !flatTopDown;
+            btn.setMessage(Component.literal(flatTopDown ? "View: Flat" : "View: 3D"));
+        }).bounds(12, 62, 90, 20).build());
+
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
@@ -253,17 +259,20 @@ public class WorldMap3DScreen extends Screen {
         float cos = Mth.cos(rad);
         float sin = Mth.sin(rad);
 
-        int centerX = this.width / 2;
+        int centerX = this.width / 2 + 70;
         int centerY = this.height / 2 + 20;
         int viewRadiusBlocks = (int) Math.min(110, (Math.max(this.width, this.height) / (zoom * 1.4f)));
 
         record MapTile(float rx, float rz, CachedColumn col) {}
         List<MapTile> visibleTiles = new ArrayList<>();
 
-        for (CachedColumn col : cacheManager.getAllExplored(dim)) {
+        int minWorldX = (int) Math.floor(cameraX - viewRadiusBlocks);
+        int maxWorldX = (int) Math.ceil(cameraX + viewRadiusBlocks);
+        int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
+        int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
+        for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ)) {
             double dx = col.worldX() - cameraX;
             double dz = col.worldZ() - cameraZ;
-            if (Math.abs(dx) > viewRadiusBlocks || Math.abs(dz) > viewRadiusBlocks) continue;
 
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
@@ -278,20 +287,28 @@ public class WorldMap3DScreen extends Screen {
         for (MapTile tile : visibleTiles) {
             if (heightSliceEnabled && Math.abs(tile.col.y() - heightSliceY) > 8) continue;
             int relY = Math.clamp(tile.col.y() - 64, -30, 80);
-            int sx = centerX + Math.round((tile.rx - tile.rz) * zoom);
-            int sy = centerY + Math.round(((tile.rx + tile.rz) * 0.5f - relY * 0.55f) * zoom);
+            int sx = flatTopDown
+                    ? centerX + Math.round(tile.rx * zoom)
+                    : centerX + Math.round((tile.rx - tile.rz) * zoom);
+            int sy = flatTopDown
+                    ? centerY + Math.round(tile.rz * zoom)
+                    : centerY + Math.round(((tile.rx + tile.rz) * 0.5f - relY * 0.55f) * zoom);
 
-            if (sx < -20 || sx > this.width + 20 || sy < 35 || sy > this.height - 20) continue;
+            if (sx < 190 || sx > this.width + 20 || sy < 35 || sy > this.height - 20) continue;
 
-            int h = Math.max(2, Math.round((relY + 32) * 0.25f * (zoom / 2.5f)));
             int sourceColor = showBiomeOverlay ? biomeColor(tile.col.biome()) : tile.col.rgb();
-            int topCol = applyShade(sourceColor, 1.06f);
-            int leftCol = applyShade(sourceColor, 0.78f);
-            int rightCol = applyShade(sourceColor, 0.58f);
-
-            graphics.fill(sx - blockHalf, sy, sx, sy + h, leftCol);
-            graphics.fill(sx, sy, sx + blockHalf, sy + h, rightCol);
-            graphics.fill(sx - blockHalf, sy - blockHalf, sx + blockHalf, sy, topCol);
+            if (flatTopDown) {
+                int pixel = Math.max(1, Math.round(zoom));
+                graphics.fill(sx - pixel / 2, sy - pixel / 2, sx + (pixel + 1) / 2, sy + (pixel + 1) / 2, sourceColor);
+            } else {
+                int h = Math.max(2, Math.round((relY + 32) * 0.25f * (zoom / 2.5f)));
+                int topCol = applyShade(sourceColor, 1.06f);
+                int leftCol = applyShade(sourceColor, 0.78f);
+                int rightCol = applyShade(sourceColor, 0.58f);
+                graphics.fill(sx - blockHalf, sy, sx, sy + h, leftCol);
+                graphics.fill(sx, sy, sx + blockHalf, sy + h, rightCol);
+                graphics.fill(sx - blockHalf, sy - blockHalf, sx + blockHalf, sy, topCol);
+            }
 
             double distSq = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
             if (distSq < closestMouseDist) {
@@ -362,7 +379,8 @@ public class WorldMap3DScreen extends Screen {
         // Footer Info Bar
         graphics.fill(0, this.height - 22, this.width, this.height, 0xCC111622);
         String footer = String.format(
-                "Cursor: %d, %d, %d  |  %s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
+                "%s | Cursor: %d, %d, %d  |  %s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
+                flatTopDown ? "Flat top-down" : "3D isometric",
                 hoveredWorldX, hoveredWorldY, hoveredWorldZ,
                 dimensionLabel(selectedDimension), showBiomeOverlay ? " | " + hoveredBiome : "",
                 heightSliceEnabled ? " | Y " + heightSliceY + " ±8" : ""
