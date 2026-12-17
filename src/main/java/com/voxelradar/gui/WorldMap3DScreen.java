@@ -1174,6 +1174,7 @@ public class WorldMap3DScreen extends Screen {
                     || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
             var texture = WorldExplorerMeshTextureCache.getTexture(section.key(),
                     detailSnapshotAt, section.mesh(), rotationDeg);
+            if (texture == null) continue;
             int half = imageSize / 2;
             graphics.blit(texture, sx - half, sy - half, sx + half, sy + half,
                     0.0f, 1.0f, 0.0f, 1.0f);
