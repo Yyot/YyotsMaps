@@ -57,7 +57,7 @@ public final class WorldExplorerSampler {
                 for (int y = surfaceY; y >= floorY; y--) {
                     pos.set(x, y, z);
                     BlockState state = level.getBlockState(pos);
-                    if (state.isAir() || !state.getFluidState().isEmpty()) continue;
+                    if (state.isAir()) continue;
                     MapColor mapColor = state.getMapColor(level, pos);
                     if (mapColor == MapColor.NONE) continue;
 
@@ -66,11 +66,9 @@ public final class WorldExplorerSampler {
                     visible = new BlockColumn(x, y, z, 0xFF000000 | (mapColor.col & 0xFFFFFF),
                             id, path.contains("leaves") || path.contains("leaf"),
                             path.contains("log") || path.contains("stem") || path.contains("hyphae"),
-                            false);
-                    break;
+                            !state.getFluidState().isEmpty());
+                    columns.add(visible);
                 }
-                if (visible != null) columns.add(visible);
-
                 if (findSpawners) {
                     int spawnerFloor = Math.max(minY, scanTop - Math.min(safeDepth, 96));
                     for (int y = surfaceY; y >= spawnerFloor; y--) {
