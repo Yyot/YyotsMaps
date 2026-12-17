@@ -298,7 +298,7 @@ public class WorldCacheManager {
                 Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException ignored) {
-            dirtyRegions.add(regionKey(dimension, rx, rz));
+            if (currentWorldId.equals(worldId)) dirtyRegions.add(regionKey(dimension, rx, rz));
             try { Files.deleteIfExists(temp); } catch (IOException ignoredDelete) {}
         }
     }
