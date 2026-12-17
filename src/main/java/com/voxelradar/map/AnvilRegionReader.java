@@ -1,0 +1,207 @@
+package com.voxelradar.map;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
+
+/**
+ * Minimal read-only Anvil (.mca) importer. It reads region headers and the
+ * vanilla chunk NBT heightmap/biome palette without modifying world files.
+ */
+public final class AnvilRegionReader {
+    private static final int SECTOR_BYTES = 4096;
+    private static final int HEADER_BYTES = 8192;
+    private static final int MAX_CHUNK_BYTES = 16 * 1024 * 1024;
+
+    private AnvilRegionReader() {}
+
+    public record SurfaceColumn(int x, int z, int y, String biome) {}
+
+    public static List<SurfaceColumn> readRegionDirectory(Path directory, int minY) throws IOException {
+        if (!Files.isDirectory(directory)) throw new IOException("Region directory does not exist: " + directory);
+        List<SurfaceColumn> result = new ArrayList<>();
+        try (var files = Files.list(directory)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().matches("r.-?\\d+.-?\\d+\\.mca")).toList()) {
+                result.addAll(readRegion(file, minY));
+            }
+        }
+        return result;
+    }
+
+    public static List<SurfaceColumn> readRegion(Path file, int minY) throws IOException {
+        String name = file.getFileName().toString();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r.(-?\\d+).(-?\\d+)\\.mca").matcher(name);
+        if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
+        int regionX = Integer.parseInt(matcher.group(1));
+        int regionZ = Integer.parseInt(matcher.group(2));
+        byte[] bytes = Files.readAllBytes(file);
+        if (bytes.length < HEADER_BYTES) throw new IOException("Truncated region header: " + name);
+
+        List<SurfaceColumn> columns = new ArrayList<>();
+        try (DataInputStream header = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            for (int index = 0; index < 1024; index++) {
+                int location = header.readInt();
+                int sectorOffset = location >>> 8;
+                int sectorCount = location & 0xFF;
+                if (sectorOffset == 0 || sectorCount == 0) continue;
+                long start = (long) sectorOffset * SECTOR_BYTES;
+                if (start + 5 > bytes.length) continue;
+                try (DataInputStream chunkHeader = new DataInputStream(new ByteArrayInputStream(bytes, (int) start, bytes.length - (int) start))) {
+                    int length = chunkHeader.readInt();
+                    int compression = chunkHeader.readUnsignedByte();
+                    if (length < 1 || length > MAX_CHUNK_BYTES || length > sectorCount * SECTOR_BYTES - 4) continue;
+                    byte[] compressed = chunkHeader.readNBytes(length - 1);
+                    if (compressed.length != length - 1) continue;
+                    byte[] nbt = decompress(compressed, compression);
+                    Object root = readRoot(nbt);
+                    if (!(root instanceof Map<?, ?> compound)) continue;
+                    int localX = index & 31;
+                    int localZ = index >>> 5;
+                    int chunkX = number(compound.get("xPos"), regionX * 32 + localX);
+                    int chunkZ = number(compound.get("zPos"), regionZ * 32 + localZ);
+                    Object heightsObject = compound.get("Heightmaps");
+                    if (!(heightsObject instanceof Map<?, ?> heights)) continue;
+                    Object worldSurface = heights.get("WORLD_SURFACE");
+                    if (!(worldSurface instanceof long[] packed) || packed.length < 36) continue;
+                    String biome = findSurfaceBiome(compound, minY);
+                    for (int z = 0; z < 16; z++) {
+                        for (int x = 0; x < 16; x++) {
+                            int packedIndex = z * 16 + x;
+                            int value = unpack(packed, packedIndex, 9);
+                            int surfaceY = value == 0 ? minY : value + minY - 1;
+                            columns.add(new SurfaceColumn(chunkX * 16 + x, chunkZ * 16 + z, surfaceY, biome));
+                        }
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    // One damaged/unsupported chunk must not abort the rest of a region.
+                }
+            }
+        }
+        return columns;
+    }
+
+    private static byte[] decompress(byte[] input, int type) throws IOException {
+        java.io.InputStream stream = switch (type) {
+            case 1 -> new GZIPInputStream(new ByteArrayInputStream(input));
+            case 2 -> new InflaterInputStream(new ByteArrayInputStream(input));
+            case 3 -> new ByteArrayInputStream(input);
+            default -> throw new IOException("Unsupported Anvil compression type " + type);
+        };
+        try (stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            stream.transferTo(out);
+            if (out.size() > MAX_CHUNK_BYTES) throw new IOException("Chunk NBT exceeds safety limit");
+            return out.toByteArray();
+        }
+    }
+
+    private static Object readRoot(byte[] bytes) throws IOException {
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            int type = in.readUnsignedByte();
+            if (type != 10) throw new IOException("Chunk root is not a compound");
+            in.readUTF();
+            return readPayload(in, type, 0);
+        }
+    }
+
+    private static Object readPayload(DataInputStream in, int type, int depth) throws IOException {
+        if (depth > 64) throw new IOException("NBT nesting limit exceeded");
+        return switch (type) {
+            case 1 -> in.readByte();
+            case 2 -> in.readShort();
+            case 3 -> in.readInt();
+            case 4 -> in.readLong();
+            case 5 -> in.readFloat();
+            case 6 -> in.readDouble();
+            case 7 -> {
+                int length = checkedLength(in.readInt());
+                yield in.readNBytes(length);
+            }
+            case 8 -> in.readUTF();
+            case 9 -> {
+                int childType = in.readUnsignedByte();
+                int length = checkedLength(in.readInt());
+                List<Object> list = new ArrayList<>(Math.min(length, 65536));
+                for (int i = 0; i < length; i++) list.add(readPayload(in, childType, depth + 1));
+                yield list;
+            }
+            case 10 -> {
+                Map<String, Object> compound = new HashMap<>();
+                while (true) {
+                    int childType = in.readUnsignedByte();
+                    if (childType == 0) break;
+                    String name = in.readUTF();
+                    compound.put(name, readPayload(in, childType, depth + 1));
+                }
+                yield compound;
+            }
+            case 11 -> {
+                int length = checkedLength(in.readInt());
+                int[] values = new int[length];
+                for (int i = 0; i < length; i++) values[i] = in.readInt();
+                yield values;
+            }
+            case 12 -> {
+                int length = checkedLength(in.readInt());
+                long[] values = new long[length];
+                for (int i = 0; i < length; i++) values[i] = in.readLong();
+                yield values;
+            }
+            default -> throw new IOException("Unknown NBT tag type " + type);
+        };
+    }
+
+    private static int checkedLength(int length) throws IOException {
+        if (length < 0 || length > 1_000_000) throw new IOException("Invalid NBT array/list length");
+        return length;
+    }
+
+    private static int number(Object value, int fallback) {
+        return value instanceof Number n ? n.intValue() : fallback;
+    }
+
+    private static int unpack(long[] data, int index, int bits) {
+        int bitIndex = index * bits;
+        int longIndex = bitIndex >>> 6;
+        int offset = bitIndex & 63;
+        long value = data[longIndex] >>> offset;
+        if (offset + bits > 64 && longIndex + 1 < data.length) value |= data[longIndex + 1] << (64 - offset);
+        return (int) (value & ((1L << bits) - 1));
+    }
+
+    private static String findSurfaceBiome(Map<?, ?> chunk, int minY) {
+        Object sectionsObject = chunk.get("sections");
+        if (!(sectionsObject instanceof List<?> sections)) return "unknown";
+        String best = "unknown";
+        int bestSectionY = Integer.MIN_VALUE;
+        Object heightsObject = chunk.get("Heightmaps");
+        int surfaceSection = minY >> 4;
+        if (heightsObject instanceof Map<?, ?> heights && heights.get("WORLD_SURFACE") instanceof long[] packed && packed.length > 0) {
+            surfaceSection = (unpack(packed, 0, 9) + minY - 1) >> 4;
+        }
+        for (Object item : sections) {
+            if (!(item instanceof Map<?, ?> section)) continue;
+            int sectionY = number(section.get("Y"), Integer.MIN_VALUE);
+            if (sectionY > surfaceSection || sectionY < bestSectionY) continue;
+            Object biomesObject = section.get("biomes");
+            if (!(biomesObject instanceof Map<?, ?> biomes)) continue;
+            Object paletteObject = biomes.get("palette");
+            if (!(paletteObject instanceof List<?> palette) || palette.isEmpty()) continue;
+            Object candidate = palette.get(0);
+            if (candidate instanceof String value) {
+                best = value;
+                bestSectionY = sectionY;
+            }
+        }
+        return best;
+    }
+}
