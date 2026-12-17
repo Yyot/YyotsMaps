@@ -47,9 +47,13 @@ public final class AnvilRegionReader {
         long total = 0;
         try (var files = Files.list(directory)) {
             for (Path file : files.filter(p -> p.getFileName().toString().matches("r\\.(-?\\d+)\\.(-?\\d+)\\.mca")).toList()) {
-                List<SurfaceColumn> regionColumns = readRegion(file, minY, heightmapBits);
-                for (SurfaceColumn column : regionColumns) consumer.accept(column);
-                total += regionColumns.size();
+                try {
+                    List<SurfaceColumn> regionColumns = readRegion(file, minY, heightmapBits);
+                    for (SurfaceColumn column : regionColumns) consumer.accept(column);
+                    total += regionColumns.size();
+                } catch (IOException ignored) {
+                    // A damaged region file does not prevent importing healthy regions.
+                }
             }
         }
         return total;
@@ -61,6 +65,7 @@ public final class AnvilRegionReader {
         if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
         int regionX = Integer.parseInt(matcher.group(1));
         int regionZ = Integer.parseInt(matcher.group(2));
+        if (Files.size(file) > 128L * 1024 * 1024) throw new IOException("Region file exceeds safety limit: " + name);
         byte[] bytes = Files.readAllBytes(file);
         if (bytes.length < HEADER_BYTES) throw new IOException("Truncated region header: " + name);
 
@@ -116,8 +121,12 @@ public final class AnvilRegionReader {
             default -> throw new IOException("Unsupported Anvil compression type " + type);
         };
         try (stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            stream.transferTo(out);
-            if (out.size() > MAX_CHUNK_BYTES) throw new IOException("Chunk NBT exceeds safety limit");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = stream.read(buffer)) != -1) {
+                if (out.size() + read > MAX_CHUNK_BYTES) throw new IOException("Chunk NBT exceeds safety limit");
+                out.write(buffer, 0, read);
+            }
             return out.toByteArray();
         }
     }
