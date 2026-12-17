@@ -39,7 +39,7 @@ public class WorldMap3DScreen extends Screen {
     private double cameraX;
     private double cameraZ;
     private float rotationDeg = 45.0f;
-    private float zoom = 3.0f;
+    private float zoom = 4.5f;
 
     private int hoveredWorldX = 0;
     private int hoveredWorldY = 64;
@@ -55,7 +55,7 @@ public class WorldMap3DScreen extends Screen {
     private String selectedDimension = "minecraft:overworld";
     private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private int dimensionIndex = 0;
-    private boolean flatTopDown = false;
+    private boolean flatTopDown = true;
     private int activeTab = 0;
     private boolean showLiveBlocks = true;
     private boolean showSpawnerMarkers = true;
