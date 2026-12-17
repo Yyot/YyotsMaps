@@ -205,6 +205,7 @@ public class WorldCacheManager {
      */
     public int scanLoadedArea(ClientLevel level, int centerX, int centerZ,
                               int radius, int cursor, int budget) {
+        if (cursor < 0) return -1;
         int safeRadius = Math.clamp(radius, 16, 192);
         int diameter = safeRadius * 2 + 1;
         int total = diameter * diameter;
@@ -223,7 +224,7 @@ public class WorldCacheManager {
             if (map.containsKey(packXZ(x, z))) continue;
             sampleAndCacheColumn(level, x, z, level.getMaxY() - 1, false);
         }
-        return end >= total ? 0 : end;
+        return end >= total ? -1 : end;
     }
 
     /** Samples the nearest walkable cave floor within the configured vertical window. */
