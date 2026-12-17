@@ -51,7 +51,7 @@ public final class SeedWorldInfo {
             identity = "singleplayer_" + client.getSingleplayerServer().getWorldData().getLevelName();
         } else if (client.getCurrentServer() != null) {
             String levelName = client.level == null ? "unknown_world" : client.level.getLevelData().getLevelName();
-            identity = client.getCurrentServer().ip + "_" + levelName;
+            identity = client.getCurrentServer().ip + "_" + client.getCurrentServer().name + "_" + levelName;
         }
         String safe = identity.replaceAll("[^a-zA-Z0-9._-]", "_");
         return client.gameDirectory.toPath().resolve("config").resolve("voxelradar3d")
