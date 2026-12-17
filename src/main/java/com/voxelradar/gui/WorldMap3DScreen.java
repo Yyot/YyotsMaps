@@ -237,7 +237,7 @@ public class WorldMap3DScreen extends Screen {
         // Seed-predicted Java slime chunks. This overlay is available only when
         // the integrated singleplayer server exposes the world seed.
         if (showSlimeChunks && "minecraft:overworld".equals(dim)) {
-            OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
+            OptionalLong seed = SeedWorldInfo.getWorldSeed();
             if (seed.isPresent()) {
                 int minChunkX = Math.floorDiv((int) Math.floor(cameraX - viewRadiusBlocks), 16);
                 int maxChunkX = Math.floorDiv((int) Math.ceil(cameraX + viewRadiusBlocks), 16);
