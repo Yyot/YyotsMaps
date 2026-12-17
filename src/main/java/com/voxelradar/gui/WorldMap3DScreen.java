@@ -171,7 +171,7 @@ public class WorldMap3DScreen extends Screen {
         double pdz = mc.player.getZ() - cameraZ;
         float prx = (float) (pdx * cos - pdz * sin);
         float prz = (float) (pdx * sin + pdz * cos);
-        int prelY = Mth.clamp(mc.player.getBlockY() - 64, -30, 80);
+        int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
         int psx = centerX + Math.round((prx - prz) * zoom);
         int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
         graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
@@ -207,7 +207,7 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        zoom = Mth.clamp(zoom + (float) scrollY * 0.45f, 1.2f, 9.0f);
+        zoom = Math.clamp(zoom + (float) scrollY * 0.45f, 1.2f, 9.0f);
         return true;
     }
 
@@ -243,9 +243,9 @@ public class WorldMap3DScreen extends Screen {
     }
 
     private int applyShade(int rgb, float factor) {
-        int r = Mth.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
-        int g = Mth.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
-        int b = Mth.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
+        int r = Math.clamp((int) (((rgb >> 16) & 0xFF) * factor), 0, 255);
+        int g = Math.clamp((int) (((rgb >> 8) & 0xFF) * factor), 0, 255);
+        int b = Math.clamp((int) ((rgb & 0xFF) * factor), 0, 255);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 }
