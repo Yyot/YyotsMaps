@@ -5,6 +5,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * Searches a local seed window for dense 5x5 slime-chunk arrangements.
@@ -26,6 +29,29 @@ public final class SlimeClusterFinder {
             if (x < 0 || x >= WINDOW || z < 0 || z >= WINDOW) return false;
             return (pattern & (1L << (z * WINDOW + x))) != 0;
         }
+    }
+
+    public static java.util.concurrent.CompletableFuture<List<Cluster>> searchAndSave(
+            long seed, int centerChunkX, int centerChunkZ, int radiusChunks, int maxResults, Path catalogFile) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            List<Cluster> results = findPatterns(seed, centerChunkX, centerChunkZ, radiusChunks, maxResults);
+            StringBuilder output = new StringBuilder("originChunkX,originChunkZ,centerBlockX,centerBlockZ,slimeCount,pattern\\n");
+            for (Cluster cluster : results) {
+                output.append(cluster.originChunkX()).append(',')
+                        .append(cluster.originChunkZ()).append(',')
+                        .append(cluster.centerBlockX()).append(',')
+                        .append(cluster.centerBlockZ()).append(',')
+                        .append(cluster.slimeCount()).append(',')
+                        .append(Long.toUnsignedString(cluster.pattern(), 16)).append('\\n');
+            }
+            try {
+                Files.createDirectories(catalogFile.getParent());
+                Files.writeString(catalogFile, output);
+            } catch (IOException ex) {
+                throw new java.util.concurrent.CompletionException(ex);
+            }
+            return results;
+        });
     }
 
     public static List<Cluster> findPatterns(long seed, int centerChunkX, int centerChunkZ,
