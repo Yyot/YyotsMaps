@@ -1,0 +1,117 @@
+package com.voxelradar.gui;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
+/**
+ * Client-side launcher for vanilla /locate queries. The server performs the
+ * actual search, so this works with the active world's datapacks and avoids
+ * pretending that client-side seed predictions are always available.
+ */
+public class ExplorerToolsScreen extends Screen {
+    private final Screen parent;
+
+    private record LocateEntry(String label, String command, String kind) {}
+
+    private static final List<LocateEntry> STRUCTURES = List.of(
+            new LocateEntry("Village", "locate structure minecraft:village_plains", "Structure"),
+            new LocateEntry("Stronghold", "locate structure minecraft:stronghold", "Structure"),
+            new LocateEntry("Ancient City", "locate structure minecraft:ancient_city", "Structure"),
+            new LocateEntry("Woodland Mansion", "locate structure minecraft:mansion", "Structure"),
+            new LocateEntry("Trial Chambers", "locate structure minecraft:trial_chambers", "Structure"),
+            new LocateEntry("Pillager Outpost", "locate structure minecraft:pillager_outpost", "Structure"),
+            new LocateEntry("Ocean Monument", "locate structure minecraft:monument", "Structure"),
+            new LocateEntry("Jungle Temple", "locate structure minecraft:jungle_pyramid", "Structure"),
+            new LocateEntry("Desert Pyramid", "locate structure minecraft:desert_pyramid", "Structure"),
+            new LocateEntry("Mineshaft", "locate structure minecraft:mineshaft", "Structure"),
+            new LocateEntry("Bastion", "locate structure minecraft:bastion_remnant", "Structure"),
+            new LocateEntry("Nether Fortress", "locate structure minecraft:fortress", "Structure"),
+            new LocateEntry("End City", "locate structure minecraft:end_city", "Structure"),
+            new LocateEntry("Buried Treasure", "locate structure minecraft:buried_treasure", "Structure"),
+            new LocateEntry("Shipwreck", "locate structure minecraft:shipwreck", "Structure")
+    );
+
+    private static final List<LocateEntry> BIOMES = List.of(
+            new LocateEntry("Cherry Grove", "locate biome minecraft:cherry_grove", "Biome"),
+            new LocateEntry("Mushroom Fields", "locate biome minecraft:mushroom_fields", "Biome"),
+            new LocateEntry("Badlands", "locate biome minecraft:badlands", "Biome"),
+            new LocateEntry("Mangrove Swamp", "locate biome minecraft:mangrove_swamp", "Biome"),
+            new LocateEntry("Deep Dark", "locate biome minecraft:deep_dark", "Biome"),
+            new LocateEntry("Warm Ocean", "locate biome minecraft:warm_ocean", "Biome"),
+            new LocateEntry("Ice Spikes", "locate biome minecraft:ice_spikes", "Biome"),
+            new LocateEntry("Bamboo Jungle", "locate biome minecraft:bamboo_jungle", "Biome"),
+            new LocateEntry("Flower Forest", "locate biome minecraft:flower_forest", "Biome")
+    );
+
+    public ExplorerToolsScreen(Screen parent) {
+        super(Component.literal("VoxelRadar 3D — Explorer Tools"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        int left = this.width / 2 - 225;
+        int top = 48;
+        int buttonW = 142;
+        int buttonH = 20;
+        int gapX = 8;
+        int gapY = 24;
+
+        this.addRenderableWidget(Button.builder(Component.literal("Back to Map"), b ->
+                Minecraft.getInstance().setScreenAndShow(parent))
+                .bounds(12, 12, 110, 20).build());
+
+        int index = 0;
+        for (LocateEntry entry : STRUCTURES) {
+            int col = index % 3;
+            int row = index / 3;
+            int x = left + col * (buttonW + gapX);
+            int y = top + row * gapY;
+            this.addRenderableWidget(Button.builder(Component.literal(entry.label()), b -> runLocate(entry))
+                    .bounds(x, y, buttonW, buttonH).build());
+            index++;
+        }
+
+        int biomeTop = top + ((STRUCTURES.size() + 2) / 3) * gapY + 28;
+        index = 0;
+        for (LocateEntry entry : BIOMES) {
+            int col = index % 3;
+            int row = index / 3;
+            int x = left + col * (buttonW + gapX);
+            int y = biomeTop + row * gapY;
+            this.addRenderableWidget(Button.builder(Component.literal(entry.label()), b -> runLocate(entry))
+                    .bounds(x, y, buttonW, buttonH).build());
+            index++;
+        }
+    }
+
+    private void runLocate(LocateEntry entry) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.connection == null) return;
+        mc.player.connection.sendCommand(entry.command());
+        mc.player.sendOverlayMessage(Component.literal(
+                "§b[VoxelRadar] Searching for " + entry.label() + "…"));
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        graphics.fill(0, 0, this.width, this.height, 0xEE0B1018);
+        graphics.centeredText(this.font, this.title, this.width / 2, 18, 0xFFFFFFFF);
+        graphics.centeredText(this.font, "STRUCTURE FINDER", this.width / 2, 34, 0xFF78B7FF);
+        graphics.centeredText(this.font, "BIOME FINDER", this.width / 2, this.height / 2 + 80, 0xFF78D6A3);
+        graphics.centeredText(this.font,
+                "Uses the active world's /locate command and datapacks. Server permissions may apply.",
+                this.width / 2, this.height - 18, 0xFF9AA5B4);
+        super.extractRenderState(graphics);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
