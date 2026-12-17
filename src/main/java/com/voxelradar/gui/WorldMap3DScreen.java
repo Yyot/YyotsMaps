@@ -35,6 +35,9 @@ public class WorldMap3DScreen extends Screen {
     private long lastClickTime = 0;
     private boolean showWaypoints = true;
     private boolean showSlimeChunks = false;
+    private boolean showBiomeOverlay = false;
+    private boolean heightSliceEnabled = false;
+    private int heightSliceY = 64;
     private String selectedDimension = "minecraft:overworld";
     private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
     private int dimensionIndex = 0;
@@ -110,6 +113,44 @@ public class WorldMap3DScreen extends Screen {
             showSlimeChunks = false;
         }).bounds(705, 36, 120, 20).build());
 
+        this.addRenderableWidget(Button.builder(Component.literal("Biomes: OFF"), btn -> {
+            showBiomeOverlay = !showBiomeOverlay;
+            btn.setMessage(Component.literal(showBiomeOverlay ? "Biomes: ON" : "Biomes: OFF"));
+        }).bounds(12, 38, 92, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Height: OFF"), btn -> {
+            heightSliceEnabled = !heightSliceEnabled;
+            if (mc.player != null) heightSliceY = mc.player.getBlockY();
+            btn.setMessage(Component.literal(heightSliceEnabled ? "Height: " + heightSliceY : "Height: OFF"));
+        }).bounds(109, 38, 110, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Y -16"), btn -> {
+            heightSliceY -= 16;
+            heightSliceEnabled = true;
+        }).bounds(224, 38, 55, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Y +16"), btn -> {
+            heightSliceY += 16;
+            heightSliceEnabled = true;
+        }).bounds(282, 38, 55, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Export Map"), btn -> {
+            try {
+                var file = cacheManager.exportCurrentDimension(selectedDimension);
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Exported map: " + file.getFileName()));
+            } catch (Exception ex) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Export failed: " + ex.getMessage()));
+            }
+        }).bounds(342, 38, 92, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Import Latest"), btn -> {
+            try {
+                int count = cacheManager.importLatestExport(selectedDimension);
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Imported " + count + " map columns."));
+            } catch (Exception ex) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Import failed: " + ex.getMessage()));
+            }
+        }).bounds(439, 38, 105, 20).build());
+
         this.addRenderableWidget(Button.builder(Component.literal("Slime: OFF"), btn -> {
             if (!"minecraft:overworld".equals(selectedDimension)) {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
@@ -161,6 +202,7 @@ public class WorldMap3DScreen extends Screen {
         double closestMouseDist = Double.MAX_VALUE;
 
         for (MapTile tile : visibleTiles) {
+            if (heightSliceEnabled && Math.abs(tile.col.y() - heightSliceY) > 8) continue;
             int relY = Math.clamp(tile.col.y() - 64, -30, 80);
             int sx = centerX + Math.round((tile.rx - tile.rz) * zoom);
             int sy = centerY + Math.round(((tile.rx + tile.rz) * 0.5f - relY * 0.55f) * zoom);
@@ -168,9 +210,10 @@ public class WorldMap3DScreen extends Screen {
             if (sx < -20 || sx > this.width + 20 || sy < 35 || sy > this.height - 20) continue;
 
             int h = Math.max(2, Math.round((relY + 32) * 0.25f * (zoom / 2.5f)));
-            int topCol = applyShade(tile.col.rgb(), 1.06f);
-            int leftCol = applyShade(tile.col.rgb(), 0.78f);
-            int rightCol = applyShade(tile.col.rgb(), 0.58f);
+            int sourceColor = showBiomeOverlay ? biomeColor(tile.col.biome()) : tile.col.rgb();
+            int topCol = applyShade(sourceColor, 1.06f);
+            int leftCol = applyShade(sourceColor, 0.78f);
+            int rightCol = applyShade(sourceColor, 0.58f);
 
             graphics.fill(sx - blockHalf, sy, sx, sy + h, leftCol);
             graphics.fill(sx, sy, sx + blockHalf, sy + h, rightCol);
@@ -245,8 +288,10 @@ public class WorldMap3DScreen extends Screen {
         // Footer Info Bar
         graphics.fill(0, this.height - 22, this.width, this.height, 0xCC111622);
         String footer = String.format(
-                "Cursor: %d, %d, %d  |  Left-Drag: Pan  |  Right-Drag: Rotate 3D  |  Scroll: Zoom  |  Double-Click or [T]: Teleport",
-                hoveredWorldX, hoveredWorldY, hoveredWorldZ
+                "Cursor: %d, %d, %d  |  %s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
+                hoveredWorldX, hoveredWorldY, hoveredWorldZ,
+                dimensionLabel(selectedDimension), showBiomeOverlay ? " | Biome colors" : "",
+                heightSliceEnabled ? " | Y " + heightSliceY + " ±8" : ""
         );
         graphics.centeredText(this.font, footer, this.width / 2, this.height - 15, 0xFFD0D8E4);
 
@@ -310,6 +355,15 @@ public class WorldMap3DScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private static int biomeColor(String biome) {
+        if (biome == null || biome.equals("unknown")) return 0xFF777777;
+        int hash = biome.hashCode();
+        int r = 72 + ((hash >>> 16) & 0x7F);
+        int g = 72 + ((hash >>> 8) & 0x7F);
+        int b = 72 + (hash & 0x7F);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private static String dimensionLabel(String dimension) {
