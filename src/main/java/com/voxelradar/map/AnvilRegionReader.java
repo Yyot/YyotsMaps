@@ -117,6 +117,11 @@ public final class AnvilRegionReader {
     public record SavedBlock(int x, int y, int z, String blockId, Map<String, String> properties) {}
     /** Block-entity data is retained as a bounded, immutable string map for inspection. */
     public record SavedBlockEntity(int x, int y, int z, String type, String mobId, String rawSummary) {}
+    public record BlockBounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        public boolean contains(int x, int y, int z) {
+            return x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+        }
+    }
     public record DetailedChunk(List<SavedBlock> blocks, List<SavedBlockEntity> blockEntities) {
         public DetailedChunk {
             blocks = List.copyOf(blocks);
@@ -130,6 +135,11 @@ public final class AnvilRegionReader {
      * guessing registry IDs. Coordinates are absolute world coordinates.
      */
     public static List<DetailedChunk> readDetailedRegion(Path file) throws IOException {
+        return readDetailedRegion(file, null);
+    }
+
+    /** Reads only the requested world-space cuboid, keeping region inspection memory-bounded. */
+    public static List<DetailedChunk> readDetailedRegion(Path file, BlockBounds bounds) throws IOException {
         String name = file.getFileName().toString();
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca").matcher(name);
         if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
@@ -201,8 +211,12 @@ public final class AnvilRegionReader {
                                 if ("minecraft:air".equals(blockId) || "minecraft:cave_air".equals(blockId)
                                         || "minecraft:void_air".equals(blockId)) continue;
                                 int localX = i & 15, localZ = (i >>> 4) & 15, localY = (i >>> 8) & 15;
-                                blocks.add(new SavedBlock(chunkX * 16 + localX, sectionY * 16 + localY,
-                                        chunkZ * 16 + localZ, blockId, properties.get(paletteIndex)));
+                                int worldX = chunkX * 16 + localX;
+                                int worldY = sectionY * 16 + localY;
+                                int worldZ = chunkZ * 16 + localZ;
+                                if (bounds == null || bounds.contains(worldX, worldY, worldZ)) {
+                                    blocks.add(new SavedBlock(worldX, worldY, worldZ, blockId, properties.get(paletteIndex)));
+                                }
                             }
                         }
                     }
@@ -216,7 +230,8 @@ public final class AnvilRegionReader {
                             String type = entity.get("id") instanceof String id ? id : "unknown";
                             String mob = findSpawnerEntity(entity);
                             String summary = summarizeEntity(entity);
-                            entities.add(new SavedBlockEntity(x, y, z, type, mob, summary));
+                            if (bounds == null || bounds.contains(x, y, z))
+                                entities.add(new SavedBlockEntity(x, y, z, type, mob, summary));
                         }
                     }
                     if (!blocks.isEmpty() || !entities.isEmpty()) result.add(new DetailedChunk(blocks, entities));
