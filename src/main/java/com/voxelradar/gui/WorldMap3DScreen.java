@@ -80,6 +80,7 @@ public class WorldMap3DScreen extends Screen {
                                  int centerX, int centerY, int centerZ) {}
     private List<DetailSection> detailSections = List.of();
     private int detailMeshLod = 0;
+    private long detailMeshRequestId = 0L;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -1009,6 +1010,7 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public void onClose() {
+        detailMeshRequestId++;
         if (detachedCamera) flatTopDown = flatTopDownBeforeCamera;
         detachedCamera = false;
         clearCameraInput();
@@ -1061,28 +1063,37 @@ public class WorldMap3DScreen extends Screen {
         return zoom < 9.0f ? 4 : zoom < 13.0f ? 2 : 1;
     }
 
+    /**
+     * Schedules immutable snapshot meshing away from the client thread.
+     * Results are published only if this screen still owns the same snapshot
+     * and request generation; stale camera/LOD work is silently discarded.
+     */
     private List<DetailSection> buildDetailSections(WorldExplorerSampler.Snapshot snapshot,
                                                      String dimension, int lod) {
-        Map<WorldExplorerMeshCache.SectionKey, List<WorldExplorerMeshCache.Block>> grouped = new HashMap<>();
-        for (WorldExplorerSampler.BlockColumn block : snapshot.columns()) {
-            int sectionX = Math.floorDiv(block.x(), 16);
-            int sectionY = Math.floorDiv(block.y(), 16);
-            int sectionZ = Math.floorDiv(block.z(), 16);
-            var key = new WorldExplorerMeshCache.SectionKey(dimension, sectionX, sectionY, sectionZ);
-            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(
-                    new WorldExplorerMeshCache.Block(Math.floorMod(block.x(), 16),
-                            Math.floorMod(block.y(), 16), Math.floorMod(block.z(), 16),
-                            block.color(), block.blockId(), !block.water()));
+        if (snapshot == null) return detailSections;
+        final long revision = detailSnapshotAt == 0 ? System.nanoTime() : detailSnapshotAt;
+        final long requestId = ++detailMeshRequestId;
+        final int requestedLod = lod;
+        final String requestedDimension = dimension;
+        final Minecraft client = Minecraft.getInstance();
+        try {
+            com.voxelradar.map.PreviewGenerationEngine.buildMeshes(
+                    snapshot, requestedDimension, requestedLod, revision)
+                    .whenComplete((built, error) -> client.execute(() -> {
+                        if (error != null || requestId != detailMeshRequestId
+                                || detailSnapshot != snapshot || detailSnapshotAt != revision
+                                || client.gui.screen() != this) return;
+                        List<DetailSection> sections = new ArrayList<>(built.size());
+                        for (var section : built) {
+                            sections.add(new DetailSection(section.key(), section.mesh(),
+                                    section.centerX(), section.centerY(), section.centerZ()));
+                        }
+                        detailSections = List.copyOf(sections);
+                    }));
+        } catch (java.util.concurrent.RejectedExecutionException overloaded) {
+            // Keep the previous frame's meshes; never fall back to doing heavy work on the render thread.
         }
-        List<DetailSection> result = new ArrayList<>(grouped.size());
-        long revision = detailSnapshotAt == 0 ? System.nanoTime() : detailSnapshotAt;
-        for (var entry : grouped.entrySet()) {
-            var key = entry.getKey();
-            var mesh = WorldExplorerMeshCache.getOrBuild(key, revision, entry.getValue(), lod);
-            result.add(new DetailSection(key, mesh, key.sectionX() * 16 + 8,
-                    key.sectionY() * 16 + 8, key.sectionZ() * 16 + 8));
-        }
-        return List.copyOf(result);
+        return detailSections;
     }
 
     private void drawDetailMeshTextures(GuiGraphicsExtractor graphics, int centerX, int centerY,
