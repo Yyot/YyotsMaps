@@ -1246,7 +1246,7 @@ public class WorldMap3DScreen extends Screen {
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
             sx[i] = centerX + Math.round((rx - rz) * zoom);
-            sy[i] = centerY + Math.round(((rx + rz) * (detachedCamera
+            sy[i] = centerY + (int) Math.round(((rx + rz) * (detachedCamera
                     ? mapCamera.pitchProjection() : 0.5f) - (y - cameraY) * 0.55f) * zoom);
         }
         for (int i = 0; i < 4; i++) {
