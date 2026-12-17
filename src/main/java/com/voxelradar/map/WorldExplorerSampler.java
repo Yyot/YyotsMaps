@@ -52,9 +52,8 @@ public final class WorldExplorerSampler {
                 loaded++;
                 int surfaceY = Math.min(level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, scanTop);
                 int floorY = Math.max(minY, scanTop - safeDepth);
-                BlockColumn visible = null;
-
-                for (int y = surfaceY; y >= floorY; y--) {
+                int capturedLayers = 0;
+                for (int y = surfaceY; y >= floorY && capturedLayers < 40; y--) {
                     pos.set(x, y, z);
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir()) continue;
@@ -63,14 +62,15 @@ public final class WorldExplorerSampler {
 
                     String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
                     String path = id.substring(id.indexOf(':') + 1);
-                    visible = new BlockColumn(x, y, z, 0xFF000000 | (mapColor.col & 0xFFFFFF),
+                    BlockColumn block = new BlockColumn(x, y, z, 0xFF000000 | (mapColor.col & 0xFFFFFF),
                             id, path.contains("leaves") || path.contains("leaf"),
                             path.contains("log") || path.contains("stem") || path.contains("hyphae"),
                             !state.getFluidState().isEmpty());
-                    columns.add(visible);
+                    columns.add(block);
+                    capturedLayers++;
                 }
                 if (findSpawners) {
-                    int spawnerFloor = Math.max(minY, scanTop - Math.min(safeDepth, 96));
+                    int spawnerFloor = Math.max(minY, scanTop - Math.min(safeDepth, 64));
                     for (int y = surfaceY; y >= spawnerFloor; y--) {
                         pos.set(x, y, z);
                         BlockState state = level.getBlockState(pos);
