@@ -209,8 +209,8 @@ public final class SeedTerrainSampler {
         };
 
         int range = 8;
-        for (int sourceX = targetPos.x - range; sourceX <= targetPos.x + range; sourceX++) {
-            for (int sourceZ = targetPos.z - range; sourceZ <= targetPos.z + range; sourceZ++) {
+        for (int sourceX = targetPos.x() - range; sourceX <= targetPos.x() + range; sourceX++) {
+            for (int sourceZ = targetPos.z() - range; sourceZ <= targetPos.z() + range; sourceZ++) {
                 int biomeX = QuartPos.fromBlock(sourceX * 16 + 8);
                 int biomeY = QuartPos.fromBlock(generator.getSeaLevel());
                 int biomeZ = QuartPos.fromBlock(sourceZ * 16 + 8);
