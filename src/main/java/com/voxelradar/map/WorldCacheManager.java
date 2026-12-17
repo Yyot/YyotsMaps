@@ -25,6 +25,7 @@ public class WorldCacheManager {
     private final Map<String, Map<Long, CachedColumn>> dimensionCaches = new ConcurrentHashMap<>();
     private final Set<String> dirtyRegions = ConcurrentHashMap.newKeySet();
     private final Map<String, Map<Long, Map<Long, CachedColumn>>> regionIndex = new ConcurrentHashMap<>();
+    private final Map<String, java.util.concurrent.atomic.AtomicLong> regionRevisions = new ConcurrentHashMap<>();
     private final ExecutorService saveExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "VoxelRadar-MapCache-Saver");
         thread.setDaemon(true);
@@ -74,6 +75,7 @@ public class WorldCacheManager {
         this.currentWorldId = worldId;
         this.dimensionCaches.clear();
         this.regionIndex.clear();
+        this.regionRevisions.clear();
         this.dirtyRegions.clear();
     }
 
@@ -125,6 +127,7 @@ public class WorldCacheManager {
             long regionKey = packXZ(regionCoordinate(column.worldX()), regionCoordinate(column.worldZ()));
             regions.computeIfAbsent(regionKey, ignored -> new ConcurrentHashMap<>())
                     .put(packXZ(column.worldX(), column.worldZ()), column);
+            revisionCounter(dimension, regionCoordinate(column.worldX()), regionCoordinate(column.worldZ())).incrementAndGet();
         }
     }
 
@@ -135,6 +138,7 @@ public class WorldCacheManager {
         regionIndex.computeIfAbsent(dimension, ignored -> new ConcurrentHashMap<>())
                 .computeIfAbsent(regionKey, ignored -> new ConcurrentHashMap<>())
                 .put(columnKey, column);
+        revisionCounter(dimension, regionCoordinate(column.worldX()), regionCoordinate(column.worldZ())).incrementAndGet();
     }
 
     private static void readRegionFile(Path file, Map<Long, CachedColumn> target) throws IOException {
@@ -189,6 +193,21 @@ public class WorldCacheManager {
             if (!current.isAir() && above.isAir()) return y;
         }
         return -9999;
+    }
+
+    private java.util.concurrent.atomic.AtomicLong revisionCounter(String dimension, int rx, int rz) {
+        return regionRevisions.computeIfAbsent(regionKey(dimension, rx, rz), ignored -> new java.util.concurrent.atomic.AtomicLong());
+    }
+
+    public Collection<CachedColumn> getRegionColumns(String dimension, int regionX, int regionZ) {
+        getDimensionMap(dimension);
+        Map<Long, CachedColumn> bucket = regionIndex.getOrDefault(dimension, Map.of()).get(packXZ(regionX, regionZ));
+        return bucket == null ? List.of() : bucket.values();
+    }
+
+    public long getRegionRevision(String dimension, int regionX, int regionZ) {
+        getDimensionMap(dimension);
+        return revisionCounter(dimension, regionX, regionZ).get();
     }
 
     private void markDirty(String dimension, int x, int z) {
