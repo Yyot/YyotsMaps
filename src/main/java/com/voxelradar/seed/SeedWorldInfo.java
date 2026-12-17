@@ -40,7 +40,12 @@ public final class SeedWorldInfo {
     public static Path ensureManualSeedFile() throws IOException {
         Path file = manualSeedFile();
         Files.createDirectories(file.getParent());
-        if (!Files.exists(file)) Files.writeString(file, "# Enter the numeric world seed on the next line, then save.\n");
+        if (!Files.exists(file)) {
+            Path legacy = Minecraft.getInstance().gameDirectory.toPath().resolve("config")
+                    .resolve("voxelradar3d").resolve("manual-seed.txt");
+            if (Files.exists(legacy)) Files.copy(legacy, file);
+            else Files.writeString(file, "# Enter the numeric world seed on the next line, then save.\n");
+        }
         return file;
     }
 
