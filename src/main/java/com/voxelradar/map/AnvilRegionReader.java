@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 import net.jpountz.lz4.LZ4BlockInputStream;
@@ -37,6 +38,21 @@ public final class AnvilRegionReader {
             }
         }
         return result;
+    }
+
+    /** Processes one region at a time so large saves do not retain every imported column in memory. */
+    public static long forEachRegionColumn(Path directory, int minY, int heightmapBits,
+                                           Consumer<SurfaceColumn> consumer) throws IOException {
+        if (!Files.isDirectory(directory)) throw new IOException("Region directory does not exist: " + directory);
+        long total = 0;
+        try (var files = Files.list(directory)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().matches("r\\.(-?\\d+)\\.(-?\\d+)\\.mca")).toList()) {
+                List<SurfaceColumn> regionColumns = readRegion(file, minY, heightmapBits);
+                for (SurfaceColumn column : regionColumns) consumer.accept(column);
+                total += regionColumns.size();
+            }
+        }
+        return total;
     }
 
     public static List<SurfaceColumn> readRegion(Path file, int minY, int heightmapBits) throws IOException {
