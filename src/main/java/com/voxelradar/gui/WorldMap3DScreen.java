@@ -347,6 +347,8 @@ public class WorldMap3DScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
+        graphics.fill(0, 0, 190, this.height - 22, 0xF0141922);
+        graphics.fill(0, 0, 190, 34, 0xFF202A38);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
@@ -434,8 +436,8 @@ public class WorldMap3DScreen extends Screen {
                         double dz = blockZ - cameraZ;
                         float rx = (float) (dx * cos - dz * sin);
                         float rz = (float) (dx * sin + dz * cos);
-                        int sx = centerX + Math.round((rx - rz) * zoom);
-                        int sy = centerY + Math.round((rx + rz) * 0.5f * zoom);
+                        int sx = flatTopDown ? centerX + Math.round(rx * zoom) : centerX + Math.round((rx - rz) * zoom);
+                        int sy = flatTopDown ? centerY + Math.round(rz * zoom) : centerY + Math.round((rx + rz) * 0.5f * zoom);
                         int marker = Math.max(3, Math.round(5 * zoom / 3.0f));
                         graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, 0xAA35E66B);
                         graphics.fill(sx - marker + 1, sy - marker + 1, sx + marker - 1, sy + marker - 1, 0x6635E66B);
@@ -453,8 +455,9 @@ public class WorldMap3DScreen extends Screen {
             float rz = (float) (dx * sin + dz * cos);
             int relY = Math.clamp(wp.getY() - 64, -30, 80);
 
-            int sx = centerX + Math.round((rx - rz) * zoom);
-            int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
+            int sx = flatTopDown ? centerX + Math.round(rx * zoom) : centerX + Math.round((rx - rz) * zoom);
+            int sy = flatTopDown ? centerY + Math.round(rz * zoom)
+                    : centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
 
             graphics.fill(sx - 4, sy - 4, sx + 4, sy + 4, 0xFF000000);
             graphics.fill(sx - 3, sy - 3, sx + 3, sy + 3, wp.getColor());
@@ -468,8 +471,9 @@ public class WorldMap3DScreen extends Screen {
             float prx = (float) (pdx * cos - pdz * sin);
             float prz = (float) (pdx * sin + pdz * cos);
             int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
-            int psx = centerX + Math.round((prx - prz) * zoom);
-            int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
+            int psx = flatTopDown ? centerX + Math.round(prx * zoom) : centerX + Math.round((prx - prz) * zoom);
+            int psy = flatTopDown ? centerY + Math.round(prz * zoom)
+                    : centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
             graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
         }
 
@@ -493,10 +497,15 @@ public class WorldMap3DScreen extends Screen {
             float rad = (float) Math.toRadians(-rotationDeg);
             float cos = Mth.cos(rad);
             float sin = Mth.sin(rad);
-            double isoDx = (dragX / zoom) * 0.5 + (dragY / zoom);
-            double isoDz = -(dragX / zoom) * 0.5 + (dragY / zoom);
-            cameraX -= (isoDx * cos - isoDz * sin);
-            cameraZ -= (isoDx * sin + isoDz * cos);
+            if (flatTopDown) {
+                cameraX -= (dragX / zoom) * cos - (dragY / zoom) * sin;
+                cameraZ -= (dragX / zoom) * sin + (dragY / zoom) * cos;
+            } else {
+                double isoDx = (dragX / zoom) * 0.5 + (dragY / zoom);
+                double isoDz = -(dragX / zoom) * 0.5 + (dragY / zoom);
+                cameraX -= (isoDx * cos - isoDz * sin);
+                cameraZ -= (isoDx * sin + isoDz * cos);
+            }
             return true;
         } else if (event.button() == 1) {
             rotationDeg = (rotationDeg + (float) dragX * 0.6f) % 360.0f;
