@@ -70,7 +70,7 @@ public final class WorldExplorerOffscreenRenderer {
                             GpuTexture color = target.getColorTexture();
                             if (color == null) throw new IllegalStateException("Offscreen color attachment was not allocated");
                             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-                            encoder.writeToTexture(color, image);
+                            encoder.writeToTexture(color, image.getPixelBytes(), 0, 0, 0, 0, width, height);
                             encoder.submit();
                             uploaded = true;
                         } catch (Throwable uploadFailure) {
