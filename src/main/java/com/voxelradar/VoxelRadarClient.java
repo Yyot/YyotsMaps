@@ -36,6 +36,9 @@ public class VoxelRadarClient implements ClientModInitializer {
 
     private int tickCounter = 0;
     private boolean wasDead = false;
+    private int worldMapScanCursor = 0;
+    private int worldMapScanCenterX = Integer.MIN_VALUE;
+    private int worldMapScanCenterZ = Integer.MIN_VALUE;
 
     @Override
     public void onInitializeClient() {
@@ -132,6 +135,27 @@ public class VoxelRadarClient implements ClientModInitializer {
                 tickCounter = 0;
                 MINIMAP_RENDERER.updateScan(client.level, client.player);
             }
+            // When the full map is open, gradually map nearby already-loaded terrain.
+            // This fills the world map independently of the tiny HUD minimap scan.
+            if (client.gui.screen() instanceof WorldMap3DScreen) {
+                int playerX = client.player.getBlockX();
+                int playerZ = client.player.getBlockZ();
+                if (worldMapScanCenterX == Integer.MIN_VALUE
+                        || Math.abs(playerX - worldMapScanCenterX) >= 32
+                        || Math.abs(playerZ - worldMapScanCenterZ) >= 32) {
+                    worldMapScanCenterX = playerX;
+                    worldMapScanCenterZ = playerZ;
+                    worldMapScanCursor = 0;
+                }
+                worldMapScanCursor = CACHE_MANAGER.scanLoadedArea(
+                        client.level, worldMapScanCenterX, worldMapScanCenterZ, 128,
+                        worldMapScanCursor, 192);
+            } else {
+                worldMapScanCenterX = Integer.MIN_VALUE;
+                worldMapScanCenterZ = Integer.MIN_VALUE;
+                worldMapScanCursor = 0;
+            }
+
             // Lightweight waypoint beams: refresh short END_ROD columns every half second.
             if (client.level.getGameTime() % 10 == 0) {
                 String dimension = client.level.dimension().identifier().toString();
