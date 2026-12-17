@@ -106,7 +106,6 @@ public class WorldCacheManager {
                     }
                 } catch (IOException ignored) {}
             } else {
-                // One-time compatibility read for the previous whole-dimension cache format.
                 Path legacy = getLegacyCacheFile(currentWorldId, key);
                 if (Files.exists(legacy)) {
                     try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(legacy)))) {
@@ -168,20 +167,21 @@ public class WorldCacheManager {
     }
 
     public CachedColumn sampleAndCacheColumn(ClientLevel level, int worldX, int worldZ, int playerY, boolean caveSlice) {
+        return sampleAndCacheColumn(level, worldX, worldZ, playerY, caveSlice, 32);
+    }
+
+    public CachedColumn sampleAndCacheColumn(ClientLevel level, int worldX, int worldZ, int playerY,
+                                               boolean caveSlice, int caveDepth) {
         String dimKey = level.dimension().identifier().toString();
         Map<Long, CachedColumn> map = getDimensionMap(dimKey);
         long key = packXZ(worldX, worldZ);
         if (!level.hasChunk(worldX >> 4, worldZ >> 4)) return caveSlice ? null : map.get(key);
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        if (caveSlice) {
-            // Cave slices are deliberately transient: never overwrite the persistent surface map.
-            return sampleCaveColumn(level, worldX, worldZ, playerY, pos);
-        }
+        if (caveSlice) return sampleCaveColumn(level, worldX, worldZ, playerY, caveDepth, pos);
 
         int sampleY = level.getHeight(Heightmap.Types.WORLD_SURFACE, worldX, worldZ) - 1;
         if (sampleY < level.getMinY()) return map.get(key);
-
         pos.set(worldX, sampleY, worldZ);
         BlockState state = level.getBlockState(pos);
         MapColor mapColor = state.getMapColor(level, pos);
@@ -196,33 +196,24 @@ public class WorldCacheManager {
         return col;
     }
 
-    /**
-     * Finds the nearest cave floor relative to the player's live Y position.
-     * Exposed surfaces are rejected using skylight, and no surface-cache fallback is used.
-     */
-    private CachedColumn sampleCaveColumn(ClientLevel level, int x, int z, int playerY,
+    /** Samples the nearest walkable cave floor within the configured vertical window. */
+    private CachedColumn sampleCaveColumn(ClientLevel level, int x, int z, int playerY, int caveDepth,
                                            BlockPos.MutableBlockPos pos) {
-        // Adaptive vertical window: deeper worlds get a wider lower scan, while the
-        // upper edge stays close to the player's feet so the map cuts away the surface.
-        int belowRange = Math.clamp(24 + (playerY - level.getMinY()) / 8, 24, 48);
-        int minY = Math.max(level.getMinY() + 1, playerY - belowRange);
-        int maxY = Math.min(level.getMaxY() - 3, playerY + 8);
+        int minY = Math.max(level.getMinY() + 1, playerY - Math.clamp(caveDepth, 8, 64));
+        int maxY = Math.min(level.getMaxY() - 3, playerY + 6);
         int bestY = Integer.MIN_VALUE;
         int bestDistance = Integer.MAX_VALUE;
 
         for (int y = maxY; y >= minY; y--) {
             pos.set(x, y, z);
             BlockState floor = level.getBlockState(pos);
-            if (!floor.blocksMotion() || !floor.getFluidState().isEmpty()) continue;
-
+            if (!floor.isSolid() || !floor.getFluidState().isEmpty()) continue;
             pos.set(x, y + 1, z);
             BlockState feet = level.getBlockState(pos);
-            if (feet.blocksMotion() || !feet.getFluidState().isEmpty()) continue;
+            if (feet.isSolid() || !feet.getFluidState().isEmpty()) continue;
             pos.set(x, y + 2, z);
             BlockState head = level.getBlockState(pos);
-            if (head.blocksMotion() || !head.getFluidState().isEmpty()) continue;
-
-            // Reject open-to-sky columns even at night, when skylight alone is ambiguous.
+            if (head.isSolid() || !head.getFluidState().isEmpty()) continue;
             if (level.canSeeSky(pos)) continue;
 
             int distance = Math.abs((y + 1) - playerY);
@@ -240,6 +231,31 @@ public class WorldCacheManager {
         if (color == MapColor.NONE) return null;
         String biome = level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
         return new CachedColumn(x, z, bestY, color.col, true, biome);
+    }
+
+    /** Xaero-style roof test: a configurable square of columns must contain solid overhead cover. */
+    public boolean hasCaveRoof(ClientLevel level, int centerX, int playerY, int centerZ, int roofSize) {
+        int size = roofSize == 1 || roofSize == 5 ? roofSize : 3;
+        int radius = size / 2;
+        int covered = 0;
+        int required = (int) Math.ceil(size * size * 0.70);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int top = Math.min(level.getMaxY() - 1, playerY + 24);
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                boolean found = false;
+                for (int y = playerY + 2; y <= top; y++) {
+                    pos.set(centerX + dx, y, centerZ + dz);
+                    BlockState state = level.getBlockState(pos);
+                    if (state.isSolid() && state.getFluidState().isEmpty()) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found && ++covered >= required) return true;
+            }
+        }
+        return false;
     }
 
     private java.util.concurrent.atomic.AtomicLong revisionCounter(String dimension, int rx, int rz) {
@@ -269,12 +285,10 @@ public class WorldCacheManager {
         return getDimensionMap(dimensionKey).values();
     }
 
-    /** Retrieves only nearby region buckets rather than scanning every cached column in the world. */
     public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ, int maxX, int maxZ) {
         return getColumnsInBounds(dimensionKey, minX, minZ, maxX, maxZ, 1);
     }
 
-    /** Adaptive detail level for the isometric view; flat mode uses full-resolution GPU tiles. */
     public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ,
                                                         int maxX, int maxZ, int stride) {
         getDimensionMap(dimensionKey);
@@ -298,10 +312,6 @@ public class WorldCacheManager {
         return result;
     }
 
-    /**
-     * Queues only dirty 256x256-block cache regions for background persistence.
-     * A mutation during a write re-adds its region to dirtyRegions for the next pass.
-     */
     public void saveAll() {
         String saveWorld = currentWorldId;
         List<String> pending = new ArrayList<>(dirtyRegions);
@@ -392,15 +402,13 @@ public class WorldCacheManager {
         long imported = AnvilRegionReader.forEachRegionColumn(regionDirectory, minY, heightmapBits, column -> {
             String biome = column.biome() == null ? "unknown" : column.biome();
             int rgb = approximateBiomeColor(biome);
-            putColumn(dimensionKey, target,
-                    new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
+            putColumn(dimensionKey, target, new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
             markDirty(dimensionKey, column.x(), column.z());
         });
         saveAll();
         return (int) Math.min(Integer.MAX_VALUE, imported);
     }
 
-    /** Stores a native world-generator biome sample as a coarse map patch. */
     public void cacheSeedBiomePatch(String dimensionKey, int originX, int originZ, int step, String biome) {
         if (step < 1 || step > 16) return;
         Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
