@@ -23,7 +23,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -628,38 +629,40 @@ public class WorldMap3DScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
         if (detachedCamera) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 toggleDetachedCamera();
                 return true;
             }
             switch (keyCode) {
-                case GLFW.GLFW_KEY_W -> cameraForward = true;
-                case GLFW.GLFW_KEY_S -> cameraBackward = true;
-                case GLFW.GLFW_KEY_A -> cameraLeft = true;
-                case GLFW.GLFW_KEY_D -> cameraRight = true;
-                case GLFW.GLFW_KEY_SPACE -> cameraUp = true;
-                case GLFW.GLFW_KEY_LEFT_SHIFT -> cameraDown = true;
-                default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
+                case InputConstants.KEY_W -> cameraForward = true;
+                case InputConstants.KEY_S -> cameraBackward = true;
+                case InputConstants.KEY_A -> cameraLeft = true;
+                case InputConstants.KEY_D -> cameraRight = true;
+                case InputConstants.KEY_SPACE -> cameraUp = true;
+                case InputConstants.KEY_LSHIFT -> cameraDown = true;
+                default -> { return super.keyPressed(event); }
             }
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+    public boolean keyReleased(KeyEvent event) {
+        int keyCode = event.key();
         switch (keyCode) {
-            case GLFW.GLFW_KEY_W -> cameraForward = false;
-            case GLFW.GLFW_KEY_S -> cameraBackward = false;
-            case GLFW.GLFW_KEY_A -> cameraLeft = false;
-            case GLFW.GLFW_KEY_D -> cameraRight = false;
-            case GLFW.GLFW_KEY_SPACE -> cameraUp = false;
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> cameraDown = false;
+            case InputConstants.KEY_W -> cameraForward = false;
+            case InputConstants.KEY_S -> cameraBackward = false;
+            case InputConstants.KEY_A -> cameraLeft = false;
+            case InputConstants.KEY_D -> cameraRight = false;
+            case InputConstants.KEY_SPACE -> cameraUp = false;
+            case InputConstants.KEY_LSHIFT -> cameraDown = false;
             default -> { }
         }
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return super.keyReleased(event);
     }
 
     @Override
