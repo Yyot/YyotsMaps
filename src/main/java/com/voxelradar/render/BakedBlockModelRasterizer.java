@@ -41,17 +41,17 @@ public final class BakedBlockModelRasterizer {
         Minecraft client = Minecraft.getInstance();
         Map<String, ModelShape> captured = new HashMap<>();
         for (WorldExplorerMeshCache.Block block : mesh.sourceBlocks()) {
-            captured.computeIfAbsent(block.blockId(), id -> SHAPES.computeIfAbsent(id, key -> bake(client, key)));
+            captured.computeIfAbsent(block.stateKey(), key -> SHAPES.computeIfAbsent(key, ignored -> bake(client, block.blockId(), key)));
         }
         return Map.copyOf(captured);
     }
 
-    private static ModelShape bake(Minecraft client, String blockId) {
+    private static ModelShape bake(Minecraft client, String blockId, String stateKey) {
         try {
             var identifier = Identifier.parse(blockId);
             var block = BuiltInRegistries.BLOCK.getValue(identifier);
             if (block == null) return new ModelShape(List.of());
-            BlockState state = block.defaultBlockState();
+            BlockState state = applyProperties(block.defaultBlockState(), stateKey);
             BlockModelRenderState renderState = new BlockModelRenderState();
             getResolver(client).update(renderState, state, DisplayRenderer.BLOCK_DISPLAY_CONTEXT);
             List<BlockStateModelPart> parts = renderState.setupModel(null, false);
@@ -86,6 +86,24 @@ public final class BakedBlockModelRasterizer {
         return new Vertex(p.x(), p.y(), p.z(), color);
     }
 
+    private static BlockState applyProperties(BlockState state, String stateKey) {
+        int open = stateKey.indexOf('['), close = stateKey.lastIndexOf(']');
+        if (open < 0 || close <= open) return state;
+        String encoded = stateKey.substring(open + 1, close);
+        for (String pair : encoded.split(",")) {
+            int split = pair.indexOf('=');
+            if (split <= 0 || split == pair.length() - 1) continue;
+            var property = state.getBlock().getStateDefinition().getProperty(pair.substring(0, split).trim());
+            if (property != null) state = applyProperty(state, property, pair.substring(split + 1).trim());
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState applyProperty(
+            BlockState state, net.minecraft.world.level.block.state.properties.Property<T> property, String value) {
+        return property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(state);
+    }
+
     private static int fallbackColor(String id) {
         String path = id.substring(id.indexOf(':') + 1);
         int hash = path.hashCode();
@@ -112,7 +130,7 @@ public final class BakedBlockModelRasterizer {
                 .thenComparingInt(WorldExplorerMeshCache.Block::x)
                 .thenComparingInt(WorldExplorerMeshCache.Block::z));
         for (WorldExplorerMeshCache.Block block : blocks) {
-            ModelShape shape = shapes.get(block.blockId());
+            ModelShape shape = shapes.get(block.stateKey());
             if (shape == null || shape.triangles().isEmpty()) continue;
             for (Triangle triangle : shape.triangles()) {
                 float[] a = project(triangle.a(), block, cos, sin);
