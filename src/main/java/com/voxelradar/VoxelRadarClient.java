@@ -139,7 +139,7 @@ public class VoxelRadarClient implements ClientModInitializer {
                 hudId,
                 (graphics) -> {
                     Minecraft client = Minecraft.getInstance();
-                    if (client.level == null || client.player == null || client.gui.isHudHidden()) {
+                    if (client.level == null || client.player == null) {
                         return;
                     }
                     if (client.gui.screen() instanceof WorldMap3DScreen) {
