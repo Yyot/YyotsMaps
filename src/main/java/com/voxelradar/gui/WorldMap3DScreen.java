@@ -1074,6 +1074,7 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public void onClose() {
+        com.voxelradar.render.WorldExplorerOffscreenRenderer.release();
         detailMeshRequestId++;
         seedPreviewRequestId++;
         if (detachedCamera) flatTopDown = flatTopDownBeforeCamera;
@@ -1167,10 +1168,12 @@ public class WorldMap3DScreen extends Screen {
         ordered.sort(Comparator.comparingDouble(section -> {
             double dx = section.centerX() - cameraX;
             double dz = section.centerZ() - cameraZ;
-            return (dx * cos - dz * sin) + (dx * sin + dz * cos) + (section.centerY() - cameraY) * 0.25;
+            return (dx * cos - dz * sin) + (dx * sin + dz * cos)
+                    + (section.centerY() - cameraY) * 0.25;
         }));
         float scale = zoom / 7.0f;
         int imageSize = Math.max(8, Math.round(256 * scale));
+        List<com.voxelradar.render.WorldExplorerOffscreenRenderer.Draw> frame = new ArrayList<>();
         for (DetailSection section : ordered) {
             if (section.mesh().isEmpty()) continue;
             double dx = section.centerX() - cameraX;
@@ -1182,17 +1185,17 @@ public class WorldMap3DScreen extends Screen {
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
             int sx = centerX + Math.round((rx - rz) * zoom);
-            int sy = centerY + (int) Math.round(((rx + rz) * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
+            int sy = centerY + (int) Math.round(((rx + rz)
+                    * (detachedCamera ? mapCamera.pitchProjection() : 0.5f)
                     - (section.centerY() - cameraY) * 0.55f) * zoom);
             if (sx < 180 - imageSize || sx > width + imageSize
                     || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
-            var texture = WorldExplorerMeshTextureCache.getTexture(section.key(),
-                    detailSnapshotAt, section.mesh(), rotationDeg);
-            if (texture == null) continue;
-            int half = imageSize / 2;
-            graphics.blit(texture, sx - half, sy - half, sx + half, sy + half,
-                    0.0f, 1.0f, 0.0f, 1.0f);
+            frame.add(new com.voxelradar.render.WorldExplorerOffscreenRenderer.Draw(
+                    section.mesh(), sx, sy, imageSize, Math.round(rotationDeg)));
         }
+        Minecraft client = Minecraft.getInstance();
+        com.voxelradar.render.WorldExplorerOffscreenRenderer.submitFrame(frame, width, height, client);
+        com.voxelradar.render.WorldExplorerOffscreenRenderer.blit(graphics, 0, 0, width, height);
     }
 
     private static String dimensionLabel(String dimension) {
