@@ -34,20 +34,31 @@ public final class WorldExplorerMeshCache {
     private record Entry(long revision, int lod, Mesh mesh) {}
 
     /** Build/reuse one section mesh. A larger LOD stride reduces geometry with distance. */
-    public static synchronized Mesh getOrBuild(SectionKey key, long revision,
-                                                Collection<Block> source, int lod) {
+    public static Mesh getOrBuild(SectionKey key, long revision,
+                                  Collection<Block> source, int lod) {
         int stride = Math.max(1, Math.min(8, lod));
-        Entry old = CACHE.get(key);
-        if (old != null && old.revision == revision && old.lod == stride) return old.mesh;
+        synchronized (CACHE) {
+            Entry old = CACHE.get(key);
+            if (old != null && old.revision == revision && old.lod == stride) return old.mesh;
+        }
+
+        // Expensive geometry work deliberately happens outside the cache lock:
+        // independent sections can now mesh concurrently on the preview pool.
         Mesh mesh = build(source, stride);
-        CACHE.put(key, new Entry(revision, stride, mesh));
-        while (CACHE.size() > MAX_SECTIONS) CACHE.remove(CACHE.keySet().iterator().next());
+        synchronized (CACHE) {
+            Entry current = CACHE.get(key);
+            if (current != null && current.revision == revision && current.lod == stride) {
+                return current.mesh;
+            }
+            CACHE.put(key, new Entry(revision, stride, mesh));
+            while (CACHE.size() > MAX_SECTIONS) CACHE.remove(CACHE.keySet().iterator().next());
+        }
         return mesh;
     }
 
-    public static synchronized void invalidate(SectionKey key) { CACHE.remove(key); }
-    public static synchronized void clear() { CACHE.clear(); }
-    public static synchronized int cachedSectionCount() { return CACHE.size(); }
+    public static void invalidate(SectionKey key) { synchronized (CACHE) { CACHE.remove(key); } }
+    public static void clear() { synchronized (CACHE) { CACHE.clear(); } }
+    public static int cachedSectionCount() { synchronized (CACHE) { return CACHE.size(); } }
 
     public static Mesh build(Collection<Block> source, int lod) {
         int stride = Math.max(1, Math.min(8, lod));
