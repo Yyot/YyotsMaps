@@ -17,6 +17,8 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.core.Holder;
@@ -74,19 +76,37 @@ public final class SeedTerrainSampler {
         if (!level.getServer().isSameThread()) {
             throw new IllegalStateException("Seed preview context must be captured on the server thread");
         }
-        var noiseRegistry = level.registryAccess().lookupOrThrow(Registries.NOISE);
-        LevelHeightAccessor height = LevelHeightAccessor.create(level.getMinY(), level.getHeight());
-        ChunkGenerator liveGenerator = level.getChunkSource().getGenerator();
-        // Codec round-trip creates a distinct generator instance. Preview work
-        // no longer calls the live ServerLevel's ChunkSource or generator object.
-        var registryOps = RegistryOps.create(NbtOps.INSTANCE, level.registryAccess());
+        return captureContext(level.getServer(), level.dimension());
+    }
+
+    /**
+     * Builds a detached dimension context from the server's saved worldgen
+     * settings and dynamic registries. No ServerLevel, live ChunkSource, or
+     * loaded dimension instance is required for preview generation.
+     */
+    public static Context captureContext(MinecraftServer server, ResourceKey<Level> dimensionKey) {
+        if (!server.isSameThread()) {
+            throw new IllegalStateException("Seed preview context must be captured on the server thread");
+        }
+        RegistryAccess registries = server.registryAccess();
+        ResourceKey<LevelStem> stemKey = switch (dimensionKey) {
+            case var key when key == Level.NETHER -> LevelStem.NETHER;
+            case var key when key == Level.END -> LevelStem.END;
+            default -> LevelStem.OVERWORLD;
+        };
+        LevelStem stem = server.getWorldGenSettings().dimensions().get(stemKey)
+                .orElseThrow(() -> new IllegalStateException("No saved dimension stem for " + dimensionKey.identifier()));
+        ChunkGenerator liveGenerator = stem.generator();
+        var noiseRegistry = registries.lookupOrThrow(Registries.NOISE);
+        LevelHeightAccessor height = LevelHeightAccessor.create(liveGenerator.getMinY(), liveGenerator.getGenDepth());
+        var registryOps = RegistryOps.create(NbtOps.INSTANCE, registries);
         var encodedGenerator = ChunkGenerator.CODEC.encodeStart(registryOps, liveGenerator).getOrThrow();
         ChunkGenerator isolatedGenerator = ChunkGenerator.CODEC.parse(registryOps, encodedGenerator).getOrThrow();
         isolatedGenerator.validate();
         return new Context(isolatedGenerator, noiseRegistry, height,
-                level.palettedContainerFactory(), level.registryAccess(), level.dimension(),
-                level.dimensionTypeRegistration(), level.enabledFeatures(), level.getStructureTemplateManager(),
-                level.dimension().identifier().toString());
+                PalettedContainerFactory.create(registries), registries, dimensionKey,
+                stem.type(), server.getWorldData().enabledFeatures(), server.getStructureTemplateManager(),
+                dimensionKey.identifier().toString());
     }
 
     public record BiomeSample(int x, int z, String biome) {}
