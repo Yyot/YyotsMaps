@@ -1003,6 +1003,7 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (detachedCamera) flatTopDown = flatTopDownBeforeCamera;
         detachedCamera = false;
         clearCameraInput();
         super.onClose();
