@@ -449,7 +449,7 @@ public class WorldMap3DScreen extends Screen {
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
         boolean liveDetailView = !flatTopDown && showLiveBlocks && zoom >= 7.0f
                 && mc.level instanceof ClientLevel && dim.equals(mc.level.dimension().identifier().toString());
-        if (!flatTopDown && !liveDetailView) {
+        if (!flatTopDown) {
             int detailStride = zoom < 1.5f ? 4 : zoom < 2.5f ? 2 : 1;
             for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ, detailStride)) {
                 double dx = col.worldX() - cameraX;
@@ -563,7 +563,7 @@ public class WorldMap3DScreen extends Screen {
                     int left = applyShade(color, 0.76f);
                     int right = applyShade(color, 0.58f);
                     int top = applyShade(color, 1.08f);
-                    int columnHeight = Math.clamp(Math.round((relY + 96) * 0.12f * zoom), 2, 72);
+                    int columnHeight = Math.max(2, Math.round(zoom * 0.55f));
                     graphics.fill(sx - half, sy, sx, sy + columnHeight, left);
                     graphics.fill(sx, sy, sx + half, sy + columnHeight, right);
                     graphics.fill(sx - half, sy - half, sx + half, sy, top);
