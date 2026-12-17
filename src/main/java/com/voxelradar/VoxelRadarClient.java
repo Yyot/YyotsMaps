@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.voxelradar.config.MinimapSettings;
 import com.voxelradar.gui.WaypointManagerScreen;
 import com.voxelradar.gui.WorldMap3DScreen;
+import com.voxelradar.map.MapRegionTextureCache;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.render.Minimap3DRenderer;
 import com.voxelradar.waypoint.Waypoint;
@@ -56,6 +57,7 @@ public class VoxelRadarClient implements ClientModInitializer {
         ));
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            MapRegionTextureCache.releaseAll();
             String worldId = CACHE_MANAGER.resolveWorldIdentifier(client);
             CACHE_MANAGER.loadWorld(worldId);
             WAYPOINT_MANAGER.loadWorld(worldId);
