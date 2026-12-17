@@ -19,9 +19,10 @@ A 100% local, client-side **3D isometric minimap + full-screen world map + waypo
 | **`C`** | Toggle Cave Mode (Auto / Forced On / Off) |
 
 ## Build & Run
-1. Push to GitHub to let **GitHub Actions** compile the `.jar` automatically, or run locally with Java 25 + Gradle 9.8.0:
+1. Install Java 25 and Gradle 9.8.0. Generate the project wrapper once, then build with it:
    ```bash
    gradle wrapper --gradle-version 9.8.0
-   ./gradlew build
+   ./gradlew clean build
    ```
+2. Push to GitHub to let **GitHub Actions** generate the wrapper and compile the `.jar` automatically.
 2. Drop `build/libs/voxelradar-3d-26.4-0.2.0.jar` + **Fabric API `0.169.4+26.4`** into `.minecraft/mods`.
