@@ -297,10 +297,9 @@ public class WorldMap3DScreen extends Screen {
                     var level = server.getLevel(key);
                     if (level == null) throw new IllegalStateException("Dimension is not available");
                     var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(level);
-                    java.util.concurrent.CompletableFuture
-                            .supplyAsync(() -> com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
-                                    context, previewSeed, originX, originZ, 24, originY + 48, 96, 2),
-                                    com.voxelradar.map.PreviewGenerationEngine.executor())
+                    com.voxelradar.map.PreviewGenerationEngine.submit(() ->
+                            com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
+                                    context, previewSeed, originX, originZ, 24, originY + 48, 96, 2))
                             .whenComplete((preview, error) -> mc.execute(() -> {
                                 if (error != null) {
                                     Throwable cause = error.getCause() == null ? error : error.getCause();
