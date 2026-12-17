@@ -165,6 +165,43 @@ public class WorldCacheManager {
         return imported;
     }
 
+    /**
+     * Imports already-generated local singleplayer chunks from vanilla Anvil region files.
+     * Only heightmap and biome metadata are read; world files are never modified.
+     */
+    public synchronized int importLocalAnvilSave(String dimensionKey, Path regionDirectory) throws IOException {
+        int minY = "minecraft:overworld".equals(dimensionKey) ? -64 : 0;
+        var columns = AnvilRegionReader.readRegionDirectory(regionDirectory, minY);
+        Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
+        int imported = 0;
+        for (AnvilRegionReader.SurfaceColumn column : columns) {
+            String biome = column.biome() == null ? "unknown" : column.biome();
+            int rgb = approximateBiomeColor(biome);
+            target.put(packXZ(column.x(), column.z()),
+                    new CachedColumn(column.x(), column.z(), column.y(), rgb, false, biome));
+            imported++;
+        }
+        if (imported > 0) {
+            dirty = true;
+            saveAll();
+        }
+        return imported;
+    }
+
+    private static int approximateBiomeColor(String biome) {
+        String id = biome == null ? "" : biome.toLowerCase(java.util.Locale.ROOT);
+        if (id.contains("ocean") || id.contains("river")) return 0xFF356B9A;
+        if (id.contains("desert") || id.contains("badlands")) return 0xFFC5A35A;
+        if (id.contains("snow") || id.contains("frozen") || id.contains("ice")) return 0xFFB8D5E8;
+        if (id.contains("jungle") || id.contains("swamp") || id.contains("mangrove")) return 0xFF477B45;
+        if (id.contains("nether") || id.contains("crimson") || id.contains("warped")) return 0xFF874B48;
+        if (id.contains("end")) return 0xFFB8B16B;
+        if (id.contains("forest") || id.contains("taiga") || id.contains("grove")) return 0xFF56834B;
+        if (id.contains("mushroom")) return 0xFF9B718E;
+        if (id.contains("savanna")) return 0xFFB7A15A;
+        return 0xFF7B9B62;
+    }
+
     public synchronized int importLatestExport(String dimensionKey) throws IOException {
         Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("voxelradar-exports");
         if (!Files.isDirectory(dir)) throw new FileNotFoundException("No VoxelRadar exports directory exists yet");
