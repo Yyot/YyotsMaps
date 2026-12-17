@@ -12,7 +12,7 @@ public final class SlimeChunkFinder {
     public static boolean isSlimeChunk(long worldSeed, int chunkX, int chunkZ) {
         long mixedSeed = worldSeed
                 + (long) chunkX * chunkX * 4_987_142L
-                + (long) chunkX * 5_946_ ಎಂದ
+                + (long) chunkX * 5_946_111L
                 + (long) chunkZ * chunkZ * 4_392_871L
                 + (long) chunkZ * 389_711L;
         return new Random(mixedSeed).nextInt(10) == 0;
