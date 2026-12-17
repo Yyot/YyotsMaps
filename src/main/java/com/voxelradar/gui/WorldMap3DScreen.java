@@ -1199,6 +1199,61 @@ public class WorldMap3DScreen extends Screen {
         Minecraft client = Minecraft.getInstance();
         com.voxelradar.render.WorldExplorerOffscreenRenderer.submitFrame(frame, width, height, client);
         com.voxelradar.render.WorldExplorerOffscreenRenderer.blit(graphics, 0, 0, width, height);
+        drawStructureOverlays(graphics, centerX, centerY, cos, sin, dimension);
+    }
+
+    private void drawStructureOverlays(GuiGraphicsExtractor graphics, int centerX, int centerY,
+                                       float cos, float sin, String dimension) {
+        var preview = com.voxelradar.seed.SeedStructureFinder.latestPreview();
+        if (preview.structures().isEmpty() || !preview.dimension().equals(dimension)) return;
+        for (var structure : preview.structures()) {
+            var box = structure.bounds();
+            int color = 0xE6F4C45E;
+            drawStructureBox(graphics, centerX, centerY, cos, sin,
+                    box.minX(), box.minY(), box.minZ(), box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1, color);
+            for (var piece : structure.pieces()) {
+                drawStructureBox(graphics, centerX, centerY, cos, sin,
+                        piece.minX(), piece.minY(), piece.minZ(),
+                        piece.maxX() + 1, piece.maxY() + 1, piece.maxZ() + 1, 0xA6E8A95A);
+            }
+        }
+    }
+
+    private void drawStructureBox(GuiGraphicsExtractor graphics, int centerX, int centerY,
+                                  float cos, float sin, int minX, int minY, int minZ,
+                                  int maxX, int maxY, int maxZ, int color) {
+        int y = (minY + maxY) / 2;
+        int[][] corners = {{minX, minZ}, {maxX, minZ}, {maxX, maxZ}, {minX, maxZ}};
+        int[] sx = new int[4], sy = new int[4];
+        for (int i = 0; i < 4; i++) {
+            double dx = corners[i][0] - cameraX;
+            double dz = corners[i][1] - cameraZ;
+            float rx = (float) (dx * cos - dz * sin);
+            float rz = (float) (dx * sin + dz * cos);
+            sx[i] = centerX + Math.round((rx - rz) * zoom);
+            sy[i] = centerY + Math.round(((rx + rz) * (detachedCamera
+                    ? mapCamera.pitchProjection() : 0.5f) - (y - cameraY) * 0.55f) * zoom);
+        }
+        for (int i = 0; i < 4; i++) {
+            int next = (i + 1) & 3;
+            drawOverlayLine(graphics, sx[i], sy[i], sx[next], sy[next], color);
+        }
+    }
+
+    private void drawOverlayLine(GuiGraphicsExtractor graphics, int x0, int y0,
+                                 int x1, int y1, int color) {
+        int steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        if (steps <= 0) {
+            graphics.fill(x0, y0, x0 + 1, y0 + 1, color);
+            return;
+        }
+        for (int i = 0; i <= steps; i++) {
+            int x = x0 + (x1 - x0) * i / steps;
+            int y = y0 + (y1 - y0) * i / steps;
+            if (x >= 190 && x < width && y >= 28 && y < height - 22) {
+                graphics.fill(x, y, x + 2, y + 2, color);
+            }
+        }
     }
 
     private static String dimensionLabel(String dimension) {
