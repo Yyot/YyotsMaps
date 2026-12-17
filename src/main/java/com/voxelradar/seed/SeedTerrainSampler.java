@@ -89,11 +89,9 @@ public final class SeedTerrainSampler {
             throw new IllegalStateException("Seed preview context must be captured on the server thread");
         }
         RegistryAccess registries = server.registryAccess();
-        ResourceKey<LevelStem> stemKey = switch (dimensionKey) {
-            case var key when key == Level.NETHER -> LevelStem.NETHER;
-            case var key when key == Level.END -> LevelStem.END;
-            default -> LevelStem.OVERWORLD;
-        };
+        ResourceKey<LevelStem> stemKey = LevelStem.OVERWORLD;
+        if (dimensionKey.equals(Level.NETHER)) stemKey = LevelStem.NETHER;
+        else if (dimensionKey.equals(Level.END)) stemKey = LevelStem.END;
         LevelStem stem = server.getWorldGenSettings().dimensions().get(stemKey)
                 .orElseThrow(() -> new IllegalStateException("No saved dimension stem for " + dimensionKey.identifier()));
         ChunkGenerator liveGenerator = stem.generator();
