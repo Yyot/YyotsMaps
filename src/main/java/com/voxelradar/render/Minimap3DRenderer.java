@@ -24,7 +24,7 @@ public class Minimap3DRenderer {
     private static final int[] RADII = {8, 12, 16, 24, 32, 40};
     private final WorldCacheManager cacheManager;
     private final WaypointManager waypointManager;
-    private int zoomIndex = 1;
+    private int zoomIndex = 3;
     private int caveModeSetting = 0; // 0 auto, 1 on, 2 off
     private boolean activeCaveMode;
     private boolean pendingCaveMode;
