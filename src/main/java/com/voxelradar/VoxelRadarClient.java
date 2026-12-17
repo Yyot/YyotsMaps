@@ -9,15 +9,14 @@ import com.voxelradar.waypoint.Waypoint;
 import com.voxelradar.waypoint.WaypointManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.resources.Identifier;
 
 public class VoxelRadarClient implements ClientModInitializer {
 
@@ -37,20 +36,20 @@ public class VoxelRadarClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        keyWorldMap = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.voxelradar3d.world_map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, "category.voxelradar3d"
+        keyWorldMap = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelradar3d.world_map", InputConstants.Type.KEYBOARD, InputConstants.KEY_M, "category.voxelradar3d"
         ));
-        keyQuickWaypoint = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.voxelradar3d.quick_waypoint", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "category.voxelradar3d"
+        keyQuickWaypoint = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelradar3d.quick_waypoint", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, "category.voxelradar3d"
         ));
-        keyWaypointMenu = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.voxelradar3d.waypoint_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, "category.voxelradar3d"
+        keyWaypointMenu = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelradar3d.waypoint_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_U, "category.voxelradar3d"
         ));
-        keyZoom = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.voxelradar3d.zoom", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, "category.voxelradar3d"
+        keyZoom = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelradar3d.zoom", InputConstants.Type.KEYBOARD, InputConstants.KEY_Z, "category.voxelradar3d"
         ));
-        keyCaveMode = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.voxelradar3d.cave_mode", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.voxelradar3d"
+        keyCaveMode = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelradar3d.cave_mode", InputConstants.Type.KEYBOARD, InputConstants.KEY_C, "category.voxelradar3d"
         ));
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
@@ -72,7 +71,7 @@ public class VoxelRadarClient implements ClientModInitializer {
             if (client.player.isDeadOrDying()) {
                 if (!wasDead) {
                     wasDead = true;
-                    String dim = client.level.dimension().location().toString();
+                    String dim = client.level.dimension().identifier().toString();
                     WAYPOINT_MANAGER.addWaypoint(new Waypoint(
                             "Death",
                             client.player.getBlockX(),
@@ -82,7 +81,7 @@ public class VoxelRadarClient implements ClientModInitializer {
                             dim,
                             true
                     ));
-                    client.player.displayClientMessage(
+                    client.player.sendOverlayMessage(
                             Component.literal("§c[VoxelRadar 3D] Death waypoint saved at "
                                     + client.player.getBlockX() + ", " + client.player.getBlockY() + ", " + client.player.getBlockZ()),
                             false
@@ -94,10 +93,10 @@ public class VoxelRadarClient implements ClientModInitializer {
 
             // Keybind handlers
             while (keyWorldMap.consumeClick()) {
-                client.setScreen(new WorldMap3DScreen(CACHE_MANAGER, WAYPOINT_MANAGER));
+                client.gui.setScreenAndShow(new WorldMap3DScreen(CACHE_MANAGER, WAYPOINT_MANAGER));
             }
             while (keyQuickWaypoint.consumeClick()) {
-                String dim = client.level.dimension().location().toString();
+                String dim = client.level.dimension().identifier().toString();
                 int count = WAYPOINT_MANAGER.getWaypointsForDimension(dim).size() + 1;
                 WAYPOINT_MANAGER.addWaypoint(new Waypoint(
                         "Waypoint #" + count,
@@ -108,20 +107,20 @@ public class VoxelRadarClient implements ClientModInitializer {
                         dim,
                         true
                 ));
-                client.player.displayClientMessage(
+                client.player.sendOverlayMessage(
                         Component.literal("§a[VoxelRadar 3D] Saved Waypoint #" + count + " (Press U to manage/teleport)"),
                         true
                 );
             }
             while (keyWaypointMenu.consumeClick()) {
-                client.setScreen(new WaypointManagerScreen(WAYPOINT_MANAGER, null));
+                client.gui.setScreenAndShow(new WaypointManagerScreen(WAYPOINT_MANAGER, null));
             }
             while (keyZoom.consumeClick()) {
                 MINIMAP_RENDERER.cycleZoom();
             }
             while (keyCaveMode.consumeClick()) {
                 String mode = MINIMAP_RENDERER.cycleCaveMode();
-                client.player.displayClientMessage(Component.literal("§b[VoxelRadar 3D] Cave Mode: " + mode), true);
+                client.player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Cave Mode: " + mode), true);
             }
 
             // Scan local chunks & entities every 4 ticks
@@ -136,7 +135,7 @@ public class VoxelRadarClient implements ClientModInitializer {
             }
         });
 
-        ResourceLocation hudId = ResourceLocation.fromNamespaceAndPath(MOD_ID, "minimap_3d");
+        ResourceLocation hudId = Identifier.fromNamespaceAndPath(MOD_ID, "minimap_3d");
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.MISC_OVERLAYS,
                 hudId,
@@ -145,7 +144,7 @@ public class VoxelRadarClient implements ClientModInitializer {
                     if (client.level == null || client.player == null || client.options.hideGui) {
                         return;
                     }
-                    if (client.screen instanceof WorldMap3DScreen) {
+                    if (client.gui.screen() instanceof WorldMap3DScreen) {
                         return;
                     }
                     MINIMAP_RENDERER.render(graphics, client.player);
