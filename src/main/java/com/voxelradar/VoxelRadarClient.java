@@ -126,9 +126,9 @@ public class VoxelRadarClient implements ClientModInitializer {
                 client.player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Cave Mode: " + mode));
             }
 
-            // Scan local chunks & entities every 4 ticks
+            // Refresh map columns at 2.5 Hz; the HUD renderer reuses the latest scan between updates.
             tickCounter++;
-            if (tickCounter >= 4) {
+            if (tickCounter >= 8) {
                 tickCounter = 0;
                 MINIMAP_RENDERER.updateScan(client.level, client.player);
             }
