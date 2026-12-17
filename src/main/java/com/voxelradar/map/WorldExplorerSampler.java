@@ -21,8 +21,13 @@ import java.util.List;
 public final class WorldExplorerSampler {
     private WorldExplorerSampler() {}
 
-    public record BlockColumn(int x, int y, int z, int color, String blockId,
-                              boolean leaves, boolean log, boolean water) {}
+    public record BlockColumn(int x, int y, int z, int color, String blockId, String stateKey,
+                              boolean leaves, boolean log, boolean water) {
+        public BlockColumn(int x, int y, int z, int color, String blockId,
+                           boolean leaves, boolean log, boolean water) {
+            this(x, y, z, color, blockId, blockId, leaves, log, water);
+        }
+    }
     public record Spawner(int x, int y, int z, String blockId, String mobId) {}
     public record Snapshot(List<BlockColumn> columns, List<Spawner> spawners,
                            int loadedColumns, int missingColumns, int minY, int maxY) {
@@ -65,7 +70,7 @@ public final class WorldExplorerSampler {
                     String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
                     String path = id.substring(id.indexOf(':') + 1);
                     BlockColumn block = new BlockColumn(x, y, z, 0xFF000000 | (mapColor.col & 0xFFFFFF),
-                            id, path.contains("leaves") || path.contains("leaf"),
+                            id, state.toString(), path.contains("leaves") || path.contains("leaf"),
                             path.contains("log") || path.contains("stem") || path.contains("hyphae"),
                             !state.getFluidState().isEmpty());
                     columns.add(block);
