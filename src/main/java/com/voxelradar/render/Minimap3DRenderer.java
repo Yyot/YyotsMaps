@@ -127,16 +127,15 @@ public class Minimap3DRenderer {
             }
         }
 
-        float rotation = MinimapSettings.northLocked ? 0.0f
-                : (float) Math.toRadians(player.getYRot());
-        float cos = Mth.cos(rotation), sin = Mth.sin(rotation);
+        float yaw = (float) Math.toRadians(player.getYRot());
+        float cos = Mth.cos(yaw), sin = Mth.sin(yaw);
         int blockRadius = RADII[zoomIndex];
         float pixelsPerBlock = (float) (mapSize - 8) / (blockRadius * 2 + 1);
 
         // Draw the terrain as a conventional 2D map: one colored cell per sampled block.
         for (RenderColumn col : columns) {
-            float rx = col.dx * cos - col.dz * sin;
-            float rz = col.dx * sin + col.dz * cos;
+            float rx = MinimapSettings.northLocked ? col.dx : col.dx * cos + col.dz * sin;
+            float rz = MinimapSettings.northLocked ? -col.dz : col.dx * sin - col.dz * cos;
             int x = centerX + Math.round(rx * pixelsPerBlock);
             int y = centerY + Math.round(rz * pixelsPerBlock);
             int cell = Math.max(1, (int) Math.ceil(pixelsPerBlock));
@@ -147,8 +146,8 @@ public class Minimap3DRenderer {
 
         // Entity radar uses the same projection as terrain.
         for (RadarBlip blip : radar) {
-            float rx = (float) (blip.dx * cos - blip.dz * sin);
-            float rz = (float) (blip.dx * sin + blip.dz * cos);
+            float rx = MinimapSettings.northLocked ? (float) blip.dx : (float) (blip.dx * cos + blip.dz * sin);
+            float rz = MinimapSettings.northLocked ? (float) -blip.dz : (float) (blip.dx * sin - blip.dz * cos);
             int x = centerX + Math.round(rx * pixelsPerBlock);
             int y = centerY + Math.round(rz * pixelsPerBlock);
             if (!insideMap(x, y, centerX, centerY, radiusPx)) continue;
@@ -164,8 +163,8 @@ public class Minimap3DRenderer {
             if (!wp.isEnabled()) continue;
             double dx = wp.getX() + 0.5 - player.getX();
             double dz = wp.getZ() + 0.5 - player.getZ();
-            float rx = (float) (dx * cos - dz * sin);
-            float rz = (float) (dx * sin + dz * cos);
+            float rx = MinimapSettings.northLocked ? (float) dx : (float) (dx * cos + dz * sin);
+            float rz = MinimapSettings.northLocked ? (float) -dz : (float) (dx * sin - dz * cos);
             float distance = (float) Math.sqrt(rx * rx + rz * rz);
             float mapDistance = distance * pixelsPerBlock;
             float factor = mapDistance > radiusPx - 7 ? (radiusPx - 7) / Math.max(1.0f, mapDistance) : 1.0f;
@@ -179,13 +178,19 @@ public class Minimap3DRenderer {
         // Player marker: fixed upward when the map rotates; rotates when north-up.
         graphics.fill(centerX - 4, centerY - 4, centerX + 5, centerY + 5, 0xFF10151D);
         graphics.fill(centerX - 2, centerY - 2, centerX + 3, centerY + 3, 0xFFFFFFFF);
-        float arrowAngle = MinimapSettings.northLocked ? (float) Math.toRadians(-player.getYRot()) : 0.0f;
-        int tipX = centerX + Math.round(Mth.sin(arrowAngle) * 7);
-        int tipY = centerY - Math.round(Mth.cos(arrowAngle) * 7);
+        float arrowX = MinimapSettings.northLocked ? -Mth.sin(yaw) : 0.0f;
+        float arrowY = MinimapSettings.northLocked ? Mth.cos(yaw) : -1.0f;
+        int tipX = centerX + Math.round(arrowX * 7);
+        int tipY = centerY + Math.round(arrowY * 7);
         graphics.fill(tipX - 1, tipY - 1, tipX + 2, tipY + 2, 0xFFFF554D);
 
         // North marker is meaningful only when the map is player-rotated.
-        if (!MinimapSettings.northLocked) graphics.centeredText(mc.font, "N", centerX, boxY + 5, 0xFFFF7777);
+        if (!MinimapSettings.northLocked) {
+            int northX = centerX + Math.round(-sin * (radiusPx - 10));
+            int northY = centerY + Math.round(cos * (radiusPx - 10));
+            if (insideMap(northX, northY, centerX, centerY, radiusPx))
+                graphics.centeredText(mc.font, "N", northX, northY - 4, 0xFFFF7777);
+        }
 
         String coords = player.getBlockX() + ", " + player.getBlockY() + ", " + player.getBlockZ();
         graphics.centeredText(mc.font, coords, centerX, boxY + mapSize + 5, 0xFFEAEFF5);
