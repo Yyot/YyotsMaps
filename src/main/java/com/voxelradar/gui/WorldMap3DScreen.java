@@ -285,7 +285,7 @@ public class WorldMap3DScreen extends Screen {
                 case "minecraft:the_end" -> Level.END;
                 default -> Level.OVERWORLD;
             };
-            var seed = SeedWorldInfo.getWorldSeed();
+            var seed = SeedWorldInfo.getPreviewSeed();
             if (seed.isEmpty()) {
                 mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No world seed is available. Add it to config/voxelradar3d/seeds/<world>.txt to preview it."));
                 return;
@@ -422,6 +422,20 @@ public class WorldMap3DScreen extends Screen {
                 }
             }));
         }).bounds(12, 208, 166, 20).build());
+        }
+
+        if (activeTab == 2) {
+        this.addRenderableWidget(Button.builder(Component.literal("Set Preview Seed"), btn -> {
+            try {
+                var seedFile = SeedWorldInfo.ensureManualSeedFile();
+                mc.keyboardHandler.setClipboard(seedFile.toAbsolutePath().toString());
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                        "§b[VoxelRadar] Copied seed override file path. Put a numeric seed on its first non-comment line; blank/comment-only uses the current world seed."));
+            } catch (Exception ex) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                        "§c[VoxelRadar] Could not create the preview seed file: " + ex.getMessage()));
+            }
+        }).bounds(12, 232, 166, 20).build());
         }
 
         if (activeTab == 2) {
