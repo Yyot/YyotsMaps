@@ -51,7 +51,11 @@ import java.util.List;
 public final class SeedTerrainSampler {
     private SeedTerrainSampler() {}
 
-    public record TerrainBlock(int x, int y, int z, int color, String blockId) {}
+    public record TerrainBlock(int x, int y, int z, int color, String blockId, String stateKey) {
+        public TerrainBlock(int x, int y, int z, int color, String blockId) {
+            this(x, y, z, color, blockId, blockId);
+        }
+    }
     public record Preview(List<TerrainBlock> blocks, int sampledColumns, int minY, int maxY,
                           long seed, String dimension, int generatedChunks,
                           int decoratedChunks, int structureStarts) {
@@ -265,7 +269,7 @@ public final class SeedTerrainSampler {
                                     if (state == null || state.isAir()) continue;
                                     String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
                                     int color = fallbackColor(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath());
-                                    blocks.add(new TerrainBlock(x, y, z, color, id));
+                                    blocks.add(new TerrainBlock(x, y, z, color, id, state.toString()));
                                 }
                             }
                         }
