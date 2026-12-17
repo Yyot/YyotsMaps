@@ -26,8 +26,15 @@ public final class WorldExplorerMeshCache {
 
     public record Block(int x, int y, int z, int color, String blockId, boolean opaque) {}
     public record Vertex(float x, float y, float z, int color, float nx, float ny, float nz) {}
-    public record Mesh(List<Vertex> vertices, int blockCount, int faceCount, int lod) {
-        public Mesh { vertices = List.copyOf(vertices); }
+    public record Mesh(List<Vertex> vertices, int blockCount, int faceCount, int lod,
+                       List<Block> sourceBlocks) {
+        public Mesh {
+            vertices = List.copyOf(vertices);
+            sourceBlocks = List.copyOf(sourceBlocks);
+        }
+        public Mesh(List<Vertex> vertices, int blockCount, int faceCount, int lod) {
+            this(vertices, blockCount, faceCount, lod, List.of());
+        }
         public boolean isEmpty() { return vertices.isEmpty(); }
     }
     public record SectionKey(String dimension, int sectionX, int sectionY, int sectionZ) {}
@@ -83,7 +90,7 @@ public final class WorldExplorerMeshCache {
                 faces++;
             }
         }
-        return new Mesh(vertices, blocks.size(), faces, stride);
+        return new Mesh(vertices, blocks.size(), faces, stride, List.copyOf(blocks.values()));
     }
 
     private static void addFace(List<Vertex> out, float x, float y, float z, float s, int face, int color) {
