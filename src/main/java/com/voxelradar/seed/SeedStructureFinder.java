@@ -7,6 +7,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
+import java.util.List;
+
 public final class SeedStructureFinder {
     private static final String[][] TAGS = {
             {"VILLAGE", "Village"}, {"MINESHAFT", "Mineshaft"}, {"SHIPWRECK", "Shipwreck"},
