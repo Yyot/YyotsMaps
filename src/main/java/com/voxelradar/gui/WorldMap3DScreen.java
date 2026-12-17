@@ -67,6 +67,7 @@ public class WorldMap3DScreen extends Screen {
     private int detailCutY = Integer.MIN_VALUE;
     private String hoveredBlockId = "unknown";
     private boolean seedPreviewActive = false;
+    private String seedPreviewDimension = "";
     private record DetailSection(WorldExplorerMeshCache.SectionKey key, WorldExplorerMeshCache.Mesh mesh,
                                  int centerX, int centerY, int centerZ) {}
     private List<DetailSection> detailSections = List.of();
@@ -169,6 +170,9 @@ public class WorldMap3DScreen extends Screen {
             selectedDimension = DIMENSIONS[dimensionIndex];
             btn.setMessage(Component.literal("Dimension: " + dimensionLabel(selectedDimension)));
             showSlimeChunks = false;
+            seedPreviewActive = false;
+            detailSnapshot = null;
+            detailSections = List.of();
         }).bounds(12, 208, 166, 20).build());
         }
 
@@ -294,6 +298,7 @@ public class WorldMap3DScreen extends Screen {
                         detailCutY = originY + 48;
                         detailDepth = 96;
                         seedPreviewActive = true;
+                        seedPreviewDimension = dimension;
                         showLiveBlocks = true;
                         flatTopDown = false;
                         zoom = Math.max(zoom, 7.0f);
@@ -565,7 +570,8 @@ public class WorldMap3DScreen extends Screen {
         int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
         boolean liveDetailView = !flatTopDown && showLiveBlocks && zoom >= 7.0f
-                && (seedPreviewActive || (mc.level instanceof ClientLevel
+                && ((seedPreviewActive && dim.equals(seedPreviewDimension))
+                || (!seedPreviewActive && mc.level instanceof ClientLevel
                 && dim.equals(mc.level.dimension().identifier().toString())));
         if (!flatTopDown) {
             int detailStride = zoom < 1.5f ? 4 : zoom < 2.5f ? 2 : 1;
