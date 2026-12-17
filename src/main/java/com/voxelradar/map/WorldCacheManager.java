@@ -165,5 +165,17 @@ public class WorldCacheManager {
         return imported;
     }
 
+    public synchronized int importLatestExport(String dimensionKey) throws IOException {
+        Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("voxelradar-exports");
+        if (!Files.isDirectory(dir)) throw new FileNotFoundException("No VoxelRadar exports directory exists yet");
+        Path latest;
+        try (var files = Files.list(dir)) {
+            latest = files.filter(p -> p.getFileName().toString().endsWith(".vrmap"))
+                    .max(java.util.Comparator.comparingLong(p -> p.toFile().lastModified()))
+                    .orElseThrow(() -> new FileNotFoundException("No .vrmap files found in voxelradar-exports"));
+        }
+        return importMap(latest, dimensionKey);
+    }
+
     public static long packXZ(int x, int z) { return (((long) x) << 32) | (z & 0xFFFFFFFFL); }
 }
