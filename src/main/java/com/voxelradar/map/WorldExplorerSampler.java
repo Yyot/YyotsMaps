@@ -1,0 +1,97 @@
+package com.voxelradar.map;
+
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Reads a bounded snapshot from chunks already present on the client.
+ * All world access is performed by the caller on the client/render thread;
+ * the returned records contain no live BlockState references.
+ */
+public final class WorldExplorerSampler {
+    private WorldExplorerSampler() {}
+
+    public record BlockColumn(int x, int y, int z, int color, String blockId,
+                              boolean leaves, boolean log, boolean water) {}
+    public record Spawner(int x, int y, int z, String blockId) {}
+    public record Snapshot(List<BlockColumn> columns, List<Spawner> spawners,
+                           int loadedColumns, int missingColumns, int minY, int maxY) {
+        public Snapshot {
+            columns = List.copyOf(columns);
+            spawners = List.copyOf(spawners);
+        }
+    }
+
+    public static Snapshot capture(ClientLevel level, int centerX, int centerZ,
+                                    int radius, int cutY, int depth, boolean findSpawners) {
+        int safeRadius = Math.clamp(radius, 4, 40);
+        int safeDepth = Math.clamp(depth, 16, 192);
+        int minY = level.getMinY();
+        int maxY = level.getMaxY() - 1;
+        int scanTop = Math.clamp(cutY, minY, maxY);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        List<BlockColumn> columns = new ArrayList<>((safeRadius * 2 + 1) * (safeRadius * 2 + 1));
+        List<Spawner> spawners = new ArrayList<>();
+        int loaded = 0;
+        int missing = 0;
+
+        for (int x = centerX - safeRadius; x <= centerX + safeRadius; x++) {
+            for (int z = centerZ - safeRadius; z <= centerZ + safeRadius; z++) {
+                if (!level.hasChunk(x >> 4, z >> 4)) {
+                    missing++;
+                    continue;
+                }
+                loaded++;
+                int surfaceY = Math.min(level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, scanTop);
+                int floorY = Math.max(minY, scanTop - safeDepth);
+                BlockColumn visible = null;
+
+                for (int y = surfaceY; y >= floorY; y--) {
+                    pos.set(x, y, z);
+                    BlockState state = level.getBlockState(pos);
+                    if (state.isAir() || !state.getFluidState().isEmpty()) continue;
+                    MapColor mapColor = state.getMapColor(level, pos);
+                    if (mapColor == MapColor.NONE) continue;
+
+                    String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                    String path = id.substring(id.indexOf(':') + 1);
+                    visible = new BlockColumn(x, y, z, 0xFF000000 | (mapColor.col & 0xFFFFFF),
+                            id, path.contains("leaves") || path.contains("leaf"),
+                            path.contains("log") || path.contains("stem") || path.contains("hyphae"),
+                            false);
+                    break;
+                }
+                if (visible != null) columns.add(visible);
+
+                if (findSpawners) {
+                    int spawnerFloor = Math.max(minY, scanTop - Math.min(safeDepth, 96));
+                    for (int y = surfaceY; y >= spawnerFloor; y--) {
+                        pos.set(x, y, z);
+                        BlockState state = level.getBlockState(pos);
+                        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                        if (id.endsWith(":spawner")) {
+                            spawners.add(new Spawner(x, y, z, id));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        columns.sort(Comparator.comparingInt((BlockColumn c) -> c.x() + c.z())
+                .thenComparingInt(BlockColumn::y));
+        return new Snapshot(columns, spawners, loaded, missing, floorBound(minY, scanTop, safeDepth), scanTop);
+    }
+
+    private static int floorBound(int minY, int top, int depth) {
+        return Math.max(minY, top - depth);
+    }
+}
