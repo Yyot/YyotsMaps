@@ -584,6 +584,80 @@ public class WorldMap3DScreen extends Screen {
         }
     }
 
+    /**
+     * Toggles the map's independent free-fly camera. The player's position,
+     * rotation, and vanilla camera are never modified.
+     */
+    public void toggleDetachedCamera() {
+        detachedCamera = !detachedCamera;
+        clearCameraInput();
+        lastCameraTickNanos = System.nanoTime();
+        if (detachedCamera) {
+            mapCamera.setPosition(cameraX, cameraY, cameraZ);
+            mapCamera.setRotation(rotationDeg, -35.0f);
+        } else {
+            cameraX = mapCamera.x();
+            cameraY = mapCamera.y();
+            cameraZ = mapCamera.z();
+            rotationDeg = mapCamera.yaw();
+        }
+    }
+
+    private void clearCameraInput() {
+        cameraForward = cameraBackward = cameraLeft = cameraRight = cameraUp = cameraDown = false;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!detachedCamera) return;
+        long now = System.nanoTime();
+        double delta = lastCameraTickNanos == 0L ? 1.0 / 60.0
+                : (now - lastCameraTickNanos) / 1_000_000_000.0;
+        lastCameraTickNanos = now;
+        mapCamera.update(cameraForward, cameraBackward, cameraLeft, cameraRight,
+                cameraUp, cameraDown, delta);
+        cameraX = mapCamera.x();
+        cameraY = mapCamera.y();
+        cameraZ = mapCamera.z();
+        rotationDeg = mapCamera.yaw();
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (detachedCamera) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                toggleDetachedCamera();
+                return true;
+            }
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_W -> cameraForward = true;
+                case GLFW.GLFW_KEY_S -> cameraBackward = true;
+                case GLFW.GLFW_KEY_A -> cameraLeft = true;
+                case GLFW.GLFW_KEY_D -> cameraRight = true;
+                case GLFW.GLFW_KEY_SPACE -> cameraUp = true;
+                case GLFW.GLFW_KEY_LEFT_SHIFT -> cameraDown = true;
+                default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        switch (keyCode) {
+            case GLFW.GLFW_KEY_W -> cameraForward = false;
+            case GLFW.GLFW_KEY_S -> cameraBackward = false;
+            case GLFW.GLFW_KEY_A -> cameraLeft = false;
+            case GLFW.GLFW_KEY_D -> cameraRight = false;
+            case GLFW.GLFW_KEY_SPACE -> cameraUp = false;
+            case GLFW.GLFW_KEY_LEFT_SHIFT -> cameraDown = false;
+            default -> { }
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
