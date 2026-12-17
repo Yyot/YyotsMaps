@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 
 public class VoxelRadarClient implements ClientModInitializer {
@@ -129,6 +130,22 @@ public class VoxelRadarClient implements ClientModInitializer {
                 tickCounter = 0;
                 MINIMAP_RENDERER.updateScan(client.level, client.player);
             }
+            // Lightweight waypoint beams: refresh short END_ROD columns every half second.
+            if (client.level.getGameTime() % 10 == 0) {
+                String dimension = client.level.dimension().identifier().toString();
+                WAYPOINT_MANAGER.getWaypointsForDimension(dimension).stream()
+                        .filter(Waypoint::isEnabled)
+                        .filter(wp -> client.player.distanceToSqr(wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5) < 192.0 * 192.0)
+                        .limit(8)
+                        .forEach(wp -> {
+                            for (int step = 0; step < 16; step++) {
+                                client.level.addParticle(ParticleTypes.END_ROD,
+                                        wp.getX() + 0.5, wp.getY() + 1.0 + step * 1.5,
+                                        wp.getZ() + 0.5, 0.0, 0.0, 0.0);
+                            }
+                        });
+            }
+
             // Save explored map cache periodically
             if (client.level.getGameTime() % 600 == 0) {
                 CACHE_MANAGER.saveAll();
