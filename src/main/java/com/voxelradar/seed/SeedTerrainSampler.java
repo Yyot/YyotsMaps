@@ -10,8 +10,7 @@ import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.blending.Blender;
-import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.minecraft.world.level.levelgen.WorldCarver;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -194,8 +193,7 @@ public final class SeedTerrainSampler {
                                              net.minecraft.world.level.biome.NoiseBiomeResolver biomeResolver,
                                              net.minecraft.world.level.levelgen.PositionalRandomFactory randomFactory,
                                              LevelHeightAccessor height) {
-        WorldGenerationContext generationContext = new WorldGenerationContext(generator, height);
-        CarverOutput output = new CarverOutput() {
+                CarverOutput output = new CarverOutput() {
             @Override public int minY() { return height.getMinY(); }
             @Override public int maxY() { return height.getMaxY(); }
             @Override public void carve(int localX, int y, int localZ) {
@@ -221,7 +219,7 @@ public final class SeedTerrainSampler {
                     WorldCarver carver = carverHolder.value();
                     var random = randomFactory.at(sourceX, 0, sourceZ);
                     if (!carver.isStartChunk(random)) continue;
-                    carver.carve(generationContext, random, targetPos,
+                    carver.carve(randomState.verticalAnchors(), random, targetPos,
                             new ChunkPos(sourceX, sourceZ), output);
                 }
             }
