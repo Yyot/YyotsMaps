@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
+import net.jpountz.lz4.LZ4BlockInputStream;
 
 /**
  * Minimal read-only Anvil (.mca) importer. It reads region headers and the
@@ -95,6 +96,7 @@ public final class AnvilRegionReader {
             case 1 -> new GZIPInputStream(new ByteArrayInputStream(input));
             case 2 -> new InflaterInputStream(new ByteArrayInputStream(input));
             case 3 -> new ByteArrayInputStream(input);
+            case 4 -> new LZ4BlockInputStream(new ByteArrayInputStream(input));
             default -> throw new IOException("Unsupported Anvil compression type " + type);
         };
         try (stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
