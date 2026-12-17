@@ -732,7 +732,7 @@ public class WorldMap3DScreen extends Screen {
 
         for (MapTile tile : visibleTiles) {
             if (heightSliceEnabled && Math.abs(tile.col.y() - heightSliceY) > 8) continue;
-            int relY = Math.clamp(tile.col.y() - 64, -30, 80);
+            int relY = Math.clamp(tile.col.y() - cameraY, -30, 80);
             int sx = flatTopDown
                     ? centerX + Math.round(tile.rx * zoom)
                     : centerX + Math.round((tile.rx - tile.rz) * zoom);
@@ -771,7 +771,7 @@ public class WorldMap3DScreen extends Screen {
         if (liveDetailView) {
             int sampleX = (int) Math.floor(cameraX);
             int sampleZ = (int) Math.floor(cameraZ);
-            int cutY = heightSliceEnabled ? heightSliceY : mc.player.getBlockY() + 96;
+            int cutY = heightSliceEnabled ? heightSliceY : (int) Math.floor(cameraY) + 96;
             long now = System.nanoTime();
             boolean refresh = !seedPreviewActive && (detailSnapshot == null || now - detailSnapshotAt > 750_000_000L
                     || Math.abs(sampleX - detailCenterX) >= 2 || Math.abs(sampleZ - detailCenterZ) >= 2
@@ -801,7 +801,7 @@ public class WorldMap3DScreen extends Screen {
                     float rx = (float) (dx * cos - dz * sin);
                     float rz = (float) (dx * sin + dz * cos);
                     int sx = centerX + Math.round((rx - rz) * zoom);
-                    int relY = Math.clamp(block.y() - 64, -96, 160);
+                    int relY = Math.clamp(block.y() - cameraY, -96, 160);
                     int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
                     int half = Math.max(2, Math.round(zoom * 0.42f));
                     if (sx < 190 || sx > this.width + 24 || sy < 35 || sy > this.height - 20) continue;
@@ -822,7 +822,7 @@ public class WorldMap3DScreen extends Screen {
                         float rz = (float) (dx * sin + dz * cos);
                         int sx = centerX + Math.round((rx - rz) * zoom);
                         int sy = centerY + Math.round(((rx + rz) * 0.5f
-                                - Math.clamp(spawner.y() - 64, -96, 160) * 0.55f) * zoom);
+                                - Math.clamp(spawner.y() - cameraY, -96, 160) * 0.55f) * zoom);
                         int marker = Math.max(4, Math.round(zoom * 0.45f));
                         int poiColor = spawner.blockId().endsWith(":spawner") || spawner.blockId().endsWith(":trial_spawner")
                                 ? 0xFFFF55D8
@@ -879,7 +879,7 @@ public class WorldMap3DScreen extends Screen {
             double dz = wp.getZ() - cameraZ;
             float rx = (float) (dx * cos - dz * sin);
             float rz = (float) (dx * sin + dz * cos);
-            int relY = Math.clamp(wp.getY() - 64, -30, 80);
+            int relY = Math.clamp(wp.getY() - cameraY, -30, 80);
 
             int sx = centerX + Math.round((rx - rz) * zoom);
             int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
@@ -895,10 +895,28 @@ public class WorldMap3DScreen extends Screen {
             double pdz = mc.player.getZ() - cameraZ;
             float prx = (float) (pdx * cos - pdz * sin);
             float prz = (float) (pdx * sin + pdz * cos);
-            int prelY = Math.clamp(mc.player.getBlockY() - 64, -30, 80);
+            int prelY = Math.clamp(mc.player.getBlockY() - cameraY, -30, 80);
             int psx = centerX + Math.round((prx - prz) * zoom);
             int psy = centerY + Math.round(((prx + prz) * 0.5f - prelY * 0.55f) * zoom);
             graphics.fill(psx - 3, psy - 3, psx + 3, psy + 3, 0xFFFF3B30);
+        }
+
+        // Camera HUD is deliberately confined to the map viewport; it does not touch the vanilla HUD.
+        String cameraBiome = "unknown";
+        if (mc.level != null && dim.equals(mc.level.dimension().identifier().toString())) {
+            var biomeKey = mc.level.getBiome(BlockPos.containing(cameraX, cameraY, cameraZ)).unwrapKey();
+            if (biomeKey.isPresent()) cameraBiome = biomeKey.get().identifier().toString();
+        } else {
+            CachedColumn cameraColumn = cacheManager.getColumn(dim,
+                    (int) Math.floor(cameraX), (int) Math.floor(cameraZ));
+            if (cameraColumn != null) cameraBiome = cameraColumn.biome();
+        }
+        if (detachedCamera) {
+            String cameraHud = String.format(java.util.Locale.ROOT,
+                    "FREE CAMERA  |  X %.1f  Y %.1f  Z %.1f  |  %s  |  %.1f blocks/s  |  Zoom %.1fx",
+                    cameraX, cameraY, cameraZ, cameraBiome, mapCamera.speed(), zoom);
+            graphics.fill(198, 7, this.width - 10, 27, 0xCC101722);
+            graphics.centeredText(this.font, cameraHud, (this.width + 190) / 2, 13, 0xFFFFFFFF);
         }
 
         // Footer Info Bar
@@ -917,6 +935,11 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (detachedCamera && event.button() == 1) {
+            mapCamera.rotate(dragX * 0.22, dragY * 0.22);
+            rotationDeg = mapCamera.yaw();
+            return true;
+        }
         if (event.button() == 0) {
             float rad = (float) Math.toRadians(-rotationDeg);
             float cos = Mth.cos(rad);
@@ -935,13 +958,18 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        zoom = Math.clamp(zoom + (float) scrollY * 0.65f, 0.5f, 18.0f);
+        if (detachedCamera) {
+            zoom = Math.clamp(zoom * (float) Math.pow(1.12, scrollY), 0.5f, 18.0f);
+        } else {
+            zoom = Math.clamp(zoom + (float) scrollY * 0.65f, 0.5f, 18.0f);
+        }
         return true;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true;
+        if (detachedCamera && event.button() == 1) return true;
         if (event.button() == 1 && event.y() > 36 && event.y() < this.height - 24) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null) {
@@ -967,6 +995,13 @@ public class WorldMap3DScreen extends Screen {
             }
         }
         return false;
+    }
+
+    @Override
+    public void onClose() {
+        detachedCamera = false;
+        clearCameraInput();
+        super.onClose();
     }
 
     @Override
@@ -1045,7 +1080,7 @@ public class WorldMap3DScreen extends Screen {
         ordered.sort(Comparator.comparingDouble(section -> {
             double dx = section.centerX() - cameraX;
             double dz = section.centerZ() - cameraZ;
-            return (dx * cos - dz * sin) + (dx * sin + dz * cos) + (section.centerY() - 64) * 0.25;
+            return (dx * cos - dz * sin) + (dx * sin + dz * cos) + (section.centerY() - cameraY) * 0.25;
         }));
         float scale = zoom / 7.0f;
         int imageSize = Math.max(8, Math.round(256 * scale));
@@ -1057,7 +1092,7 @@ public class WorldMap3DScreen extends Screen {
             float rz = (float) (dx * sin + dz * cos);
             int sx = centerX + Math.round((rx - rz) * zoom);
             int sy = centerY + Math.round(((rx + rz) * 0.5f
-                    - (section.centerY() - 64) * 0.55f) * zoom);
+                    - (section.centerY() - cameraY) * 0.55f) * zoom);
             if (sx < 180 - imageSize || sx > width + imageSize
                     || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
             var texture = WorldExplorerMeshTextureCache.getTexture(section.key(),
