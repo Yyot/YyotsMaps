@@ -269,6 +269,67 @@ public class WorldMap3DScreen extends Screen {
         };
 
         if (activeTab == 2) {
+        this.addRenderableWidget(Button.builder(Component.literal("Seed Structures"), btn -> {
+            var server = mc.getSingleplayerServer();
+            if (server == null || mc.player == null) {
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native structure prediction requires the matching singleplayer world."));
+                return;
+            }
+            int originX = mc.player.getBlockX();
+            int originY = mc.player.getBlockY();
+            int originZ = mc.player.getBlockZ();
+            String targetDimension = selectedDimension;
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Searching native structure placements..."));
+            server.execute(() -> {
+                int found = 0;
+                try {
+                    Object dimensionKey = switch (targetDimension) {
+                        case "minecraft:the_nether" -> Level.NETHER;
+                        case "minecraft:the_end" -> Level.END;
+                        default -> Level.OVERWORLD;
+                    };
+                    Object level = server.getClass().getMethod("getLevel", net.minecraft.resources.ResourceKey.class)
+                            .invoke(server, dimensionKey);
+                    Class<?> tagClass = Class.forName("net.minecraft.tags.StructureTags");
+                    var locate = level.getClass().getMethod("findNearestMapStructure",
+                            net.minecraft.tags.TagKey.class, BlockPos.class, int.class, boolean.class);
+                    String[][] tags = {
+                            {"VILLAGE", "Village"}, {"MINESHAFT", "Mineshaft"},
+                            {"SHIPWRECK", "Shipwreck"}, {"RUINED_PORTAL", "Ruined Portal"},
+                            {"OCEAN_RUIN", "Ocean Ruin"}, {"ABANDONED_CAMP", "Abandoned Camp"},
+                            {"ON_WOODLAND_MANSION_MAPS", "Woodland Mansion"},
+                            {"ON_OCEAN_MONUMENT_MAPS", "Ocean Monument"},
+                            {"ON_TREASURE_MAPS", "Buried Treasure"},
+                            {"ON_TRIAL_CHAMBERS_MAPS", "Trial Chambers"},
+                            {"ON_ANCIENT_CITY_MAPS", "Ancient City"},
+                            {"ON_MINESHAFT_MAPS", "Mineshaft"}
+                    };
+                    for (String[] entry : tags) {
+                        try {
+                            Object tag = tagClass.getField(entry[0]).get(null);
+                            Object result = locate.invoke(level, tag, new BlockPos(originX, originY, originZ), 1000, false);
+                            if (result instanceof BlockPos pos) {
+                                int index = waypointManager.getWaypointsForDimension(targetDimension).size() + 1;
+                                waypointManager.addWaypoint(new Waypoint(entry[1], pos.getX(), pos.getY(), pos.getZ(),
+                                        WaypointManager.pickColor(index), targetDimension, true, "Seed Structures"));
+                                found++;
+                            }
+                        } catch (NoSuchFieldException ignored) {
+                            // A tag not present in this game version is simply skipped.
+                        }
+                    }
+                    int total = found;
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Added " + total
+                                + " predicted structure locations as map pins."));
+                    });
+                } catch (Exception ex) {
+                    mc.execute(() -> {
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Structure prediction failed: " + ex.getMessage()));
+                    });
+                }
+            });
+        }).bounds(12, 40, 166, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) {
