@@ -204,6 +204,7 @@ public class Minimap3DRenderer {
                 // Clamp waypoint icon to minimap border if far away (like Xaero's)
                 int clampedX = Math.clamp(wx, boxX + 5, boxX + mapSize - 5);
                 int clampedY = Math.clamp(wy, boxY + 5, boxY + mapSize - 5);
+                if (!insideMap(clampedX, clampedY, centerX, centerY, mapSize)) continue;
 
                 graphics.fill(clampedX - 3, clampedY - 3, clampedX + 3, clampedY + 3, 0xFF000000);
                 graphics.fill(clampedX - 2, clampedY - 2, clampedX + 2, clampedY + 2, wp.getColor());
