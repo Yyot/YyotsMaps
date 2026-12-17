@@ -51,15 +51,43 @@ public class ExplorerToolsScreen extends Screen {
     );
 
     private static final List<LocateEntry> BIOMES = List.of(
+            new LocateEntry("Plains", "locate biome minecraft:plains", "Biome"),
+            new LocateEntry("Forest", "locate biome minecraft:forest", "Biome"),
+            new LocateEntry("Flower Forest", "locate biome minecraft:flower_forest", "Biome"),
+            new LocateEntry("Birch Forest", "locate biome minecraft:birch_forest", "Biome"),
+            new LocateEntry("Dark Forest", "locate biome minecraft:dark_forest", "Biome"),
+            new LocateEntry("Taiga", "locate biome minecraft:taiga", "Biome"),
+            new LocateEntry("Snowy Plains", "locate biome minecraft:snowy_plains", "Biome"),
+            new LocateEntry("Ice Spikes", "locate biome minecraft:ice_spikes", "Biome"),
+            new LocateEntry("Jungle", "locate biome minecraft:jungle", "Biome"),
+            new LocateEntry("Sparse Jungle", "locate biome minecraft:sparse_jungle", "Biome"),
+            new LocateEntry("Bamboo Jungle", "locate biome minecraft:bamboo_jungle", "Biome"),
+            new LocateEntry("Savanna", "locate biome minecraft:savanna", "Biome"),
+            new LocateEntry("Windswept Hills", "locate biome minecraft:windswept_hills", "Biome"),
+            new LocateEntry("Meadow", "locate biome minecraft:meadow", "Biome"),
+            new LocateEntry("Grove", "locate biome minecraft:grove", "Biome"),
+            new LocateEntry("Snowy Slopes", "locate biome minecraft:snowy_slopes", "Biome"),
+            new LocateEntry("Jagged Peaks", "locate biome minecraft:jagged_peaks", "Biome"),
+            new LocateEntry("Stony Peaks", "locate biome minecraft:stony_peaks", "Biome"),
             new LocateEntry("Cherry Grove", "locate biome minecraft:cherry_grove", "Biome"),
+            new LocateEntry("Pale Garden", "locate biome minecraft:pale_garden", "Biome"),
+            new LocateEntry("Swamp", "locate biome minecraft:swamp", "Biome"),
+            new LocateEntry("Mangrove Swamp", "locate biome minecraft:mangrove_swamp", "Biome"),
             new LocateEntry("Mushroom Fields", "locate biome minecraft:mushroom_fields", "Biome"),
             new LocateEntry("Badlands", "locate biome minecraft:badlands", "Biome"),
-            new LocateEntry("Mangrove Swamp", "locate biome minecraft:mangrove_swamp", "Biome"),
-            new LocateEntry("Deep Dark", "locate biome minecraft:deep_dark", "Biome"),
+            new LocateEntry("Eroded Badlands", "locate biome minecraft:eroded_badlands", "Biome"),
+            new LocateEntry("Wooded Badlands", "locate biome minecraft:wooded_badlands", "Biome"),
+            new LocateEntry("Beach", "locate biome minecraft:beach", "Biome"),
+            new LocateEntry("Stony Shore", "locate biome minecraft:stony_shore", "Biome"),
+            new LocateEntry("River", "locate biome minecraft:river", "Biome"),
+            new LocateEntry("Frozen River", "locate biome minecraft:frozen_river", "Biome"),
             new LocateEntry("Warm Ocean", "locate biome minecraft:warm_ocean", "Biome"),
-            new LocateEntry("Ice Spikes", "locate biome minecraft:ice_spikes", "Biome"),
-            new LocateEntry("Bamboo Jungle", "locate biome minecraft:bamboo_jungle", "Biome"),
-            new LocateEntry("Flower Forest", "locate biome minecraft:flower_forest", "Biome")
+            new LocateEntry("Lukewarm Ocean", "locate biome minecraft:lukewarm_ocean", "Biome"),
+            new LocateEntry("Cold Ocean", "locate biome minecraft:cold_ocean", "Biome"),
+            new LocateEntry("Frozen Ocean", "locate biome minecraft:frozen_ocean", "Biome"),
+            new LocateEntry("Lush Caves", "locate biome minecraft:lush_caves", "Biome"),
+            new LocateEntry("Dripstone Caves", "locate biome minecraft:dripstone_caves", "Biome"),
+            new LocateEntry("Deep Dark", "locate biome minecraft:deep_dark", "Biome")
     );
 
     public ExplorerToolsScreen(Screen parent) {
