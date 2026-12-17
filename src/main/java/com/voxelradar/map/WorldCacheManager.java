@@ -240,14 +240,22 @@ public class WorldCacheManager {
         int covered = 0;
         int required = (int) Math.ceil(size * size * 0.70);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int top = Math.min(level.getMaxY() - 1, playerY + 24);
+        // Open sky above the player means this is not a cave, even if nearby
+        // trees or overhangs happen to cover most of the sample grid.
+        pos.set(centerX, Math.min(level.getMaxY() - 1, playerY + 1), centerZ);
+        if (level.canSeeSky(pos)) return false;
+
+        // A cave ceiling should be relatively close. The old 24-block search
+        // incorrectly treated forest canopies and distant overhangs as cave roofs.
+        int top = Math.min(level.getMaxY() - 1, playerY + 16);
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 boolean found = false;
                 for (int y = playerY + 2; y <= top; y++) {
                     pos.set(centerX + dx, y, centerZ + dz);
                     BlockState state = level.getBlockState(pos);
-                    if (state.isSolid() && state.getFluidState().isEmpty()) {
+                    if (state.isSolid() && state.getFluidState().isEmpty()
+                            && !state.is(net.minecraft.tags.BlockTags.LEAVES)) {
                         found = true;
                         break;
                     }
