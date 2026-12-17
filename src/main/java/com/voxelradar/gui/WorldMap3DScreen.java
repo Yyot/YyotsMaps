@@ -6,6 +6,8 @@ import com.voxelradar.map.MapRegionTextureCache;
 import com.voxelradar.gui.MinimapSettingsScreen;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.map.WorldExplorerSampler;
+import com.voxelradar.map.WorldExplorerMeshCache;
+import com.voxelradar.render.WorldExplorerMeshTextureCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import com.voxelradar.seed.SeedWorldInfo;
 import com.voxelradar.seed.SlimeChunkFinder;
@@ -25,6 +27,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.OptionalLong;
 
 public class WorldMap3DScreen extends Screen {
@@ -63,6 +67,10 @@ public class WorldMap3DScreen extends Screen {
     private int detailCutY = Integer.MIN_VALUE;
     private String hoveredBlockId = "unknown";
     private boolean seedPreviewActive = false;
+    private record DetailSection(WorldExplorerMeshCache.SectionKey key, WorldExplorerMeshCache.Mesh mesh,
+                                 int centerX, int centerY, int centerZ) {}
+    private List<DetailSection> detailSections = List.of();
+    private int detailMeshLod = 0;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -279,6 +287,8 @@ public class WorldMap3DScreen extends Screen {
                     mc.execute(() -> {
                         detailSnapshot = snapshot;
                         detailSnapshotAt = System.nanoTime();
+                        detailMeshLod = desiredDetailLod();
+                        detailSections = buildDetailSections(snapshot, dimension, detailMeshLod);
                         detailCenterX = originX;
                         detailCenterZ = originZ;
                         detailCutY = originY + 48;
@@ -651,11 +661,19 @@ public class WorldMap3DScreen extends Screen {
                 detailSnapshot = WorldExplorerSampler.capture((ClientLevel) mc.level, sampleX, sampleZ,
                         radius, cutY, detailDepth, showSpawnerMarkers);
                 detailSnapshotAt = now;
+                detailMeshLod = desiredDetailLod();
+                detailSections = buildDetailSections(detailSnapshot, dim, detailMeshLod);
                 detailCenterX = sampleX;
                 detailCenterZ = sampleZ;
                 detailCutY = cutY;
             }
             if (detailSnapshot != null) {
+                int wantedLod = desiredDetailLod();
+                if (wantedLod != detailMeshLod) {
+                    detailMeshLod = wantedLod;
+                    detailSections = buildDetailSections(detailSnapshot, dim, detailMeshLod);
+                }
+                drawDetailMeshTextures(graphics, centerX, centerY, cos, sin, dim);
                 double nearest = Double.MAX_VALUE;
                 for (WorldExplorerSampler.BlockColumn block : detailSnapshot.columns()) {
                     double dx = block.x() - cameraX;
@@ -667,20 +685,6 @@ public class WorldMap3DScreen extends Screen {
                     int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
                     int half = Math.max(2, Math.round(zoom * 0.42f));
                     if (sx < 190 || sx > this.width + 24 || sy < 35 || sy > this.height - 20) continue;
-                    int color = block.color();
-                    int left = applyShade(color, 0.76f);
-                    int right = applyShade(color, 0.58f);
-                    int top = applyShade(color, 1.08f);
-                    int columnHeight = Math.max(2, Math.round(zoom * 0.55f));
-                    graphics.fill(sx - half, sy, sx, sy + columnHeight, left);
-                    graphics.fill(sx, sy, sx + half, sy + columnHeight, right);
-                    graphics.fill(sx - half, sy - half, sx + half, sy, top);
-                    if (block.leaves()) {
-                        graphics.fill(sx - half, sy - half, sx + half, sy + half, applyShade(color, 1.18f));
-                    } else if (block.log()) {
-                        int stem = Math.max(1, half / 3);
-                        graphics.fill(sx - stem, sy - half, sx + stem, sy + half, top);
-                    }
                     double distance = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
                     if (distance < nearest) {
                         nearest = distance;
@@ -871,6 +875,64 @@ public class WorldMap3DScreen extends Screen {
         if (id.contains("plains") || id.contains("meadow")) return 0xFF8EAE63;
         if (id.contains("beach")) return 0xFFC6B77D;
         return 0xFF7D9B68;
+    }
+
+
+    private int desiredDetailLod() {
+        return zoom < 9.0f ? 4 : zoom < 13.0f ? 2 : 1;
+    }
+
+    private List<DetailSection> buildDetailSections(WorldExplorerSampler.Snapshot snapshot,
+                                                     String dimension, int lod) {
+        Map<WorldExplorerMeshCache.SectionKey, List<WorldExplorerMeshCache.Block>> grouped = new HashMap<>();
+        for (WorldExplorerSampler.BlockColumn block : snapshot.columns()) {
+            int sectionX = Math.floorDiv(block.x(), 16);
+            int sectionY = Math.floorDiv(block.y(), 16);
+            int sectionZ = Math.floorDiv(block.z(), 16);
+            var key = new WorldExplorerMeshCache.SectionKey(dimension, sectionX, sectionY, sectionZ);
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(
+                    new WorldExplorerMeshCache.Block(Math.floorMod(block.x(), 16),
+                            Math.floorMod(block.y(), 16), Math.floorMod(block.z(), 16),
+                            block.color(), block.blockId(), !block.water()));
+        }
+        List<DetailSection> result = new ArrayList<>(grouped.size());
+        long revision = detailSnapshotAt == 0 ? System.nanoTime() : detailSnapshotAt;
+        for (var entry : grouped.entrySet()) {
+            var key = entry.getKey();
+            var mesh = WorldExplorerMeshCache.getOrBuild(key, revision, entry.getValue(), lod);
+            result.add(new DetailSection(key, mesh, key.sectionX() * 16 + 8,
+                    key.sectionY() * 16 + 8, key.sectionZ() * 16 + 8));
+        }
+        return List.copyOf(result);
+    }
+
+    private void drawDetailMeshTextures(GuiGraphicsExtractor graphics, int centerX, int centerY,
+                                        float cos, float sin, String dimension) {
+        List<DetailSection> ordered = new ArrayList<>(detailSections);
+        ordered.sort(Comparator.comparingDouble(section -> {
+            double dx = section.centerX() - cameraX;
+            double dz = section.centerZ() - cameraZ;
+            return (dx * cos - dz * sin) + (dx * sin + dz * cos) + (section.centerY() - 64) * 0.25;
+        }));
+        float scale = zoom / 7.0f;
+        int imageSize = Math.max(8, Math.round(256 * scale));
+        for (DetailSection section : ordered) {
+            if (section.mesh().isEmpty()) continue;
+            double dx = section.centerX() - cameraX;
+            double dz = section.centerZ() - cameraZ;
+            float rx = (float) (dx * cos - dz * sin);
+            float rz = (float) (dx * sin + dz * cos);
+            int sx = centerX + Math.round((rx - rz) * zoom);
+            int sy = centerY + Math.round(((rx + rz) * 0.5f
+                    - (section.centerY() - 64) * 0.55f) * zoom);
+            if (sx < 180 - imageSize || sx > width + imageSize
+                    || sy < 28 - imageSize || sy > height - 20 + imageSize) continue;
+            var texture = WorldExplorerMeshTextureCache.getTexture(section.key(),
+                    detailSnapshotAt, section.mesh(), rotationDeg);
+            int half = imageSize / 2;
+            graphics.blit(texture, sx - half, sy - half, sx + half, sy + half,
+                    0.0f, 1.0f, 0.0f, 1.0f);
+        }
     }
 
     private static String dimensionLabel(String dimension) {
