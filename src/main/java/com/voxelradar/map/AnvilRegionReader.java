@@ -191,7 +191,7 @@ public final class AnvilRegionReader {
         for (Object item : sections) {
             if (!(item instanceof Map<?, ?> section)) continue;
             int sectionY = number(section.get("Y"), Integer.MIN_VALUE);
-            if (sectionY > surfaceSection || sectionY < bestSectionY) continue;
+            if (sectionY > surfaceSection || sectionY <= bestSectionY) continue;
             Object biomesObject = section.get("biomes");
             if (!(biomesObject instanceof Map<?, ?> biomes)) continue;
             Object paletteObject = biomes.get("palette");
