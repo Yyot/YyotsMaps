@@ -530,39 +530,53 @@ public class WorldMap3DScreen extends Screen {
         this.addRenderableWidget(Button.builder(Component.literal("Seed Biomes"), btn -> {
             var server = mc.getSingleplayerServer();
             if (server == null || mc.player == null) {
-                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Native seed biome sampling currently requires the matching singleplayer world."));
+                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Seed biome sampling needs a singleplayer world for its dimension registries."));
+                return;
+            }
+            OptionalLong biomeSeed = SeedWorldInfo.getPreviewSeed();
+            if (biomeSeed.isEmpty()) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No preview seed is available. Set it with the Data tab seed-file button."));
                 return;
             }
             int originX = mc.player.getBlockX();
             int originZ = mc.player.getBlockZ();
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling Java world-generator biomes around you..."));
+            String biomeDimension = selectedDimension;
+            var dimensionKey = switch (biomeDimension) {
+                case "minecraft:the_nether" -> Level.NETHER;
+                case "minecraft:the_end" -> Level.END;
+                default -> Level.OVERWORLD;
+            };
+            long seedValue = biomeSeed.getAsLong();
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling biome-source data for seed " + seedValue + "..."));
             server.execute(() -> {
-                int samples = 0;
                 try {
-                    Object level = server.getClass().getMethod("getLevel", net.minecraft.resources.ResourceKey.class)
-                            .invoke(server, Level.OVERWORLD);
-                    var getBiome = level.getClass().getMethod("getBiome", BlockPos.class);
-                    for (int gx = -48; gx <= 48; gx++) {
-                        for (int gz = -48; gz <= 48; gz++) {
-                            int x = originX + gx * 4;
-                            int z = originZ + gz * 4;
-                            Object holder = getBiome.invoke(level, new BlockPos(x, 64, z));
-                            Object optional = holder.getClass().getMethod("unwrapKey").invoke(holder);
-                            String biome = "unknown";
-                            if (optional instanceof java.util.Optional<?> value && value.isPresent()) {
-                                Object key = value.get();
-                                biome = key.getClass().getMethod("identifier").invoke(key).toString();
-                            }
-                            cacheManager.cacheSeedBiomePatch("minecraft:overworld", x, z, 4, biome);
-                            samples++;
-                        }
-                    }
-                    cacheManager.saveAll();
-                    int finalSamples = samples;
-                    mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Sampled " + finalSamples
-                                + " native Java biome locations. This includes unvisited terrain."));
-                    });
+                    var level = server.getLevel(dimensionKey);
+                    if (level == null) throw new IllegalStateException("Selected dimension is not available");
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(level);
+                    com.voxelradar.map.PreviewGenerationEngine.submit(() ->
+                            com.voxelradar.seed.SeedTerrainSampler.sampleBiomes(
+                                    context, seedValue, originX, originZ, 96, 4))
+                            .whenComplete((preview, error) -> {
+                                if (error != null) {
+                                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                                    mc.execute(() -> {
+                                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                                "§c[VoxelRadar] Seed biome sampling failed: " + cause.getMessage()));
+                                    });
+                                    return;
+                                }
+                                for (var sample : preview.samples()) {
+                                    cacheManager.cacheSeedBiomePatch(preview.dimension(),
+                                            sample.x(), sample.z(), 4, sample.biome());
+                                }
+                                cacheManager.saveAll();
+                                mc.execute(() -> {
+                                    if (mc.player != null && mc.gui.screen() == this) mc.player.sendOverlayMessage(Component.literal(
+                                            "§a[VoxelRadar] Sampled " + preview.samples().size()
+                                                    + " seeded biome locations in " + preview.dimension()
+                                                    + ". This includes unvisited terrain."));
+                                });
+                            });
                 } catch (Exception ex) {
                     mc.execute(() -> {
                         if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Seed biome sampling failed: " + ex.getMessage()));
