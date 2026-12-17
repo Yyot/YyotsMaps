@@ -70,7 +70,7 @@ public class WaypointManagerScreen extends Screen {
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), btn -> {
             waypointManager.setTeleportCommandTemplate(tpCmdInput.getValue());
-            mc.gui.setScreenAndShow(parent);
+            mc.setScreenAndShow(parent);
         }).bounds(startX + 355, topY, 65, 20).build());
 
         // Waypoint List Rows
