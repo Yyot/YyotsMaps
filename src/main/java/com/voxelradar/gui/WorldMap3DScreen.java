@@ -35,6 +35,8 @@ public class WorldMap3DScreen extends Screen {
     private long lastClickTime = 0;
     private boolean showWaypoints = true;
     private boolean showSlimeChunks = false;
+    private long activeSlimeSeed = 0L;
+    private String hoveredBiome = "unknown";
     private boolean showBiomeOverlay = false;
     private boolean heightSliceEnabled = false;
     private int heightSliceY = 64;
@@ -168,6 +170,7 @@ public class WorldMap3DScreen extends Screen {
                 }
                 return;
             }
+            activeSlimeSeed = seed.getAsLong();
             showSlimeChunks = !showSlimeChunks;
             btn.setMessage(Component.literal(showSlimeChunks ? "Slime: ON" : "Slime: OFF"));
         }).bounds(705, 12, 90, 20).build());
@@ -231,21 +234,21 @@ public class WorldMap3DScreen extends Screen {
                 hoveredWorldX = tile.col.worldX();
                 hoveredWorldY = tile.col.y();
                 hoveredWorldZ = tile.col.worldZ();
+                hoveredBiome = tile.col.biome();
             }
         }
 
         // Seed-predicted Java slime chunks. This overlay is available only when
         // the integrated singleplayer server exposes the world seed.
         if (showSlimeChunks && "minecraft:overworld".equals(dim)) {
-            OptionalLong seed = SeedWorldInfo.getWorldSeed();
-            if (seed.isPresent()) {
+            {
                 int minChunkX = Math.floorDiv((int) Math.floor(cameraX - viewRadiusBlocks), 16);
                 int maxChunkX = Math.floorDiv((int) Math.ceil(cameraX + viewRadiusBlocks), 16);
                 int minChunkZ = Math.floorDiv((int) Math.floor(cameraZ - viewRadiusBlocks), 16);
                 int maxChunkZ = Math.floorDiv((int) Math.ceil(cameraZ + viewRadiusBlocks), 16);
                 for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
                     for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-                        if (!SlimeChunkFinder.isSlimeChunk(seed.getAsLong(), chunkX, chunkZ)) continue;
+                        if (!SlimeChunkFinder.isSlimeChunk(activeSlimeSeed, chunkX, chunkZ)) continue;
                         double blockX = chunkX * 16.0 + 8.0;
                         double blockZ = chunkZ * 16.0 + 8.0;
                         double dx = blockX - cameraX;
@@ -296,7 +299,7 @@ public class WorldMap3DScreen extends Screen {
         String footer = String.format(
                 "Cursor: %d, %d, %d  |  %s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
                 hoveredWorldX, hoveredWorldY, hoveredWorldZ,
-                dimensionLabel(selectedDimension), showBiomeOverlay ? " | Biome colors" : "",
+                dimensionLabel(selectedDimension), showBiomeOverlay ? " | " + hoveredBiome : "",
                 heightSliceEnabled ? " | Y " + heightSliceY + " ±8" : ""
         );
         graphics.centeredText(this.font, footer, this.width / 2, this.height - 15, 0xFFD0D8E4);
