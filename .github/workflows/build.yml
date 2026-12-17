@@ -27,8 +27,11 @@ jobs:
         with:
           gradle-version: '9.8.0'
 
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 9.8.0
+
       - name: Build mod
-        run: gradle --no-daemon clean build
+        run: ./gradlew --no-daemon clean build
 
       - name: Upload built mod JAR
         uses: actions/upload-artifact@v4
