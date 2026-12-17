@@ -125,7 +125,7 @@ public class Minimap3DRenderer {
         Minecraft mc = Minecraft.getInstance();
         int screenWidth = mc.getWindow().getGuiScaledWidth();
         int screenHeight = mc.getWindow().getGuiScaledHeight();
-        int mapSize = MinimapSettings.size;
+        int mapSize = Math.min(MinimapSettings.size, Math.min(screenWidth - 24, screenHeight - 42));
         int boxX = switch (MinimapSettings.position) {
             case 1, 3 -> PADDING;
             default -> screenWidth - mapSize - PADDING;
@@ -137,8 +137,20 @@ public class Minimap3DRenderer {
 
         // Outer frame
         int borderColor = activeCaveMode ? 0xFF9B59B6 : 0xFF4A90E2;
-        graphics.fill(boxX - 2, boxY - 2, boxX + mapSize + 2, boxY + mapSize + 2, 0xD4101318);
-        graphics.outline(boxX - 2, boxY - 2, mapSize + 4, mapSize + 4, borderColor);
+        if (!MinimapSettings.circle) {
+            graphics.fill(boxX - 2, boxY - 2, boxX + mapSize + 2, boxY + mapSize + 2, 0xD4101318);
+            graphics.outline(boxX - 2, boxY - 2, mapSize + 4, mapSize + 4, borderColor);
+        } else {
+            int circleX = boxX + mapSize / 2;
+            int circleY = boxY + mapSize / 2;
+            int radius = mapSize / 2 + 1;
+            for (int angle = 0; angle < 360; angle++) {
+                double radians = Math.toRadians(angle);
+                int px = circleX + (int) Math.round(Math.cos(radians) * radius);
+                int py = circleY + (int) Math.round(Math.sin(radians) * radius);
+                graphics.fill(px, py, px + 2, py + 2, borderColor);
+            }
+        }
 
         float yawRad = MinimapSettings.northLocked ? 0.0f
                 : (float) Math.toRadians(-player.getYRot() + 180.0f);
@@ -220,7 +232,7 @@ public class Minimap3DRenderer {
         float nRz = 0 * sin + (-18) * cos;
         int nx = Math.clamp(centerX + Math.round((nRx - nRz) * 2.1f), boxX + 6, boxX + mapSize - 6);
         int ny = Math.clamp(centerY + Math.round(((nRx + nRz) * 0.5f) * 2.1f), boxY + 6, boxY + mapSize - 6);
-        graphics.centeredText(mc.font, "N", nx, ny - 4, 0xFFFF5555);
+        if (insideMap(nx, ny, centerX, centerY, mapSize)) graphics.centeredText(mc.font, "N", nx, ny - 4, 0xFFFF5555);
 
         // Coordinates & Biome Footer
         String coords = String.format("%d, %d, %d", player.getBlockX(), player.getBlockY(), player.getBlockZ());
