@@ -2,20 +2,27 @@ package com.voxelradar.seed;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyStructureManager;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.chunk.CarverOutput;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.blending.Blender;
-import net.minecraft.world.level.levelgen.carver.WorldCarver;
-import net.minecraft.core.QuartPos;
 import net.minecraft.core.HolderGetter;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.core.Holder;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
@@ -44,13 +51,17 @@ public final class SeedTerrainSampler {
 
     public record TerrainBlock(int x, int y, int z, int color, String blockId) {}
     public record Preview(List<TerrainBlock> blocks, int sampledColumns, int minY, int maxY,
-                          long seed, String dimension) {
+                          long seed, String dimension, int generatedChunks,
+                          int decoratedChunks, int structureStarts) {
         public Preview { blocks = List.copyOf(blocks); }
     }
 
     /** Immutable, dimension-specific inputs captured on the server thread. */
     public record Context(ChunkGenerator generator, HolderGetter<NormalNoise> noises,
                           LevelHeightAccessor height, PalettedContainerFactory containerFactory,
+                          RegistryAccess registries, ResourceKey<Level> dimensionKey,
+                          Holder<DimensionType> dimensionType, FeatureFlagSet enabledFeatures,
+                          net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templates,
                           String dimension) {}
 
     public static Context captureContext(ServerLevel level) {
@@ -60,7 +71,9 @@ public final class SeedTerrainSampler {
         var noiseRegistry = level.registryAccess().lookupOrThrow(Registries.NOISE);
         LevelHeightAccessor height = LevelHeightAccessor.create(level.getMinY(), level.getHeight());
         return new Context(level.getChunkSource().getGenerator(), noiseRegistry, height,
-                level.palettedContainerFactory(), level.dimension().identifier().toString());
+                level.palettedContainerFactory(), level.registryAccess(), level.dimension(),
+                level.dimensionTypeRegistration(), level.enabledFeatures(), level.getStructureTemplateManager(),
+                level.dimension().identifier().toString());
     }
 
     public record BiomeSample(int x, int z, String biome) {}
@@ -113,7 +126,7 @@ public final class SeedTerrainSampler {
      */
     public static Preview sampleBaseTerrain(Context context, long seed, int centerX, int centerZ,
                                             int radius, int topY, int depth, int stride) {
-        int safeRadius = Math.clamp(radius, 4, 64);
+        int safeRadius = Math.clamp(radius, 4, 40);
         int safeDepth = Math.clamp(depth, 16, 256);
         int safeStride = Math.clamp(stride, 1, 8);
         ChunkGenerator generator = context.generator();
@@ -124,21 +137,22 @@ public final class SeedTerrainSampler {
         List<TerrainBlock> blocks = new ArrayList<>();
         int columns = 0;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        var climateSampler = randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
-        var biomeResolver = generator.getBiomeSource().createResolver(climateSampler);
-        var carverRandoms = randomState.getOrCreateRandomFactory(
-                Identifier.fromNamespaceAndPath("minecraft", "carver"));
         int minChunkX = Math.floorDiv(centerX - safeRadius, 16);
         int maxChunkX = Math.floorDiv(centerX + safeRadius, 16);
         int minChunkZ = Math.floorDiv(centerZ - safeRadius, 16);
         int maxChunkZ = Math.floorDiv(centerZ + safeRadius, 16);
+        // One generated chunk of border gives vanilla tree/ore/feature placement
+        // neighboring terrain to inspect without touching the integrated world.
+        int buildMinX = minChunkX - 1, buildMaxX = maxChunkX + 1;
+        int buildMinZ = minChunkZ - 1, buildMaxZ = maxChunkZ + 1;
+        java.util.Map<Long, ProtoChunk> chunks = new java.util.LinkedHashMap<>();
+        int decoratedChunks = 0;
+        int structureStarts = 0;
 
         try {
-            // Serialize access to the live generator object while keeping all work
-            // on the bounded preview pool. Each chunk and RandomState is private.
             synchronized (generator) {
-                for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
-                    for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
+                    for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
                         ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
                         ProtoChunk proto = new ProtoChunk(chunkPos, UpgradeData.EMPTY,
                                 context.height(), context.containerFactory(), null);
@@ -147,18 +161,90 @@ public final class SeedTerrainSampler {
                         generator.buildTerrain(proto, Blender.empty(), randomState,
                                 EmptyStructureManager.INSTANCE, null,
                                 generator.getBiomeSource().possibleBiomes()).join();
+                        chunks.put(ChunkPos.asLong(chunkX, chunkZ), proto);
+                    }
+                }
 
-                        applyPreviewCarvers(proto, chunkPos, generator, randomState,
-                                biomeResolver, carverRandoms, context.height());
+                var previewBiomes = generator.getBiomeSource().createResolver(
+                        randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED));
+                var previewWorld = PreviewWorldGenLevel.create(chunks, context.height(), previewBiomes,
+                        context.registries(), context.dimensionKey(), context.dimensionType(),
+                        context.enabledFeatures(), seed, generator.getSeaLevel());
 
+                // Run vanilla's registered structure placement + start validation
+                // against detached proto chunks. The returned starts are genuine
+                // StructureStart instances with their generated piece lists.
+                var structureSets = context.registries().lookupOrThrow(Registries.STRUCTURE_SET);
+                var structureState = generator.createState(structureSets, randomState, seed);
+                List<StructureStart> starts = new ArrayList<>();
+                java.util.Set<String> seenStarts = new java.util.HashSet<>();
+                for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
+                    for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
+                        ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
+                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                        for (var setHolder : structureState.possibleStructureSets()) {
+                            var set = setHolder.value();
+                            if (!set.placement().isStructureChunk(structureState, chunkX, chunkZ)
+                                    || !set.placement().applyAdditionalChunkRestrictions(chunkX, chunkZ, seed)) continue;
+                            StructureStart start = set.tryGenerateStartInChunk(generator, context.registries(),
+                                    structureState, chunkPos, context.height(), context.templates(),
+                                    context.dimensionKey(), randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED));
+                            if (start == null || start.getPieces().isEmpty()) continue;
+                            String key = start.getStructure().toString() + "@" + chunkX + "," + chunkZ;
+                            if (!seenStarts.add(key)) continue;
+                            proto.setStartForStructure(start.getStructure(), start);
+                            starts.add(start);
+                        }
+                    }
+                }
+                structureStarts = starts.size();
+
+                // Place real structure pieces into every detached preview chunk
+                // intersecting the generated structure's bounding box.
+                for (StructureStart start : starts) {
+                    BoundingBox bounds = start.getBoundingBox();
+                    for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
+                        for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
+                            ChunkPos targetPos = new ChunkPos(chunkX, chunkZ);
+                            int x0 = targetPos.getMinBlockX(), z0 = targetPos.getMinBlockZ();
+                            BoundingBox chunkBounds = new BoundingBox(x0, context.height().getMinY(), z0,
+                                    x0 + 15, context.height().getMaxY() - 1, z0 + 15);
+                            if (!bounds.intersects(chunkBounds)) continue;
+                            var random = randomState.getOrCreateRandomFactory(
+                                    Identifier.fromNamespaceAndPath("minecraft", "structure"))
+                                    .at(start.getChunkPos().x(), 0, start.getChunkPos().z());
+                            start.placeInChunk(previewWorld, EmptyStructureManager.INSTANCE, generator,
+                                    random, chunkBounds, targetPos);
+                        }
+                    }
+                }
+
+                // ChunkGenerator.applyBiomeDecoration executes the dimension's
+                // actual placed-feature graph (ores, trees, vegetation, lakes,
+                // springs, geodes, etc.) against our detached WorldGenLevel.
+                for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
+                    for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
+                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                        try {
+                            generator.applyBiomeDecoration(previewWorld, proto, EmptyStructureManager.INSTANCE);
+                            decoratedChunks++;
+                        } catch (RuntimeException featureFailure) {
+                            // A feature that requires a live server service is
+                            // skipped; its exception never escapes into the game.
+                        }
+                    }
+                }
+
+                for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+                    for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                        ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
+                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
                         int chunkMinX = chunkPos.getMinBlockX();
                         int chunkMinZ = chunkPos.getMinBlockZ();
-                        int chunkMaxX = chunkMinX + 15;
-                        int chunkMaxZ = chunkMinZ + 15;
                         int fromX = Math.max(centerX - safeRadius, chunkMinX);
-                        int toX = Math.min(centerX + safeRadius, chunkMaxX);
+                        int toX = Math.min(centerX + safeRadius, chunkMinX + 15);
                         int fromZ = Math.max(centerZ - safeRadius, chunkMinZ);
-                        int toZ = Math.min(centerZ + safeRadius, chunkMaxZ);
+                        int toZ = Math.min(centerZ + safeRadius, chunkMinZ + 15);
                         int firstX = fromX + Math.floorMod(-fromX, safeStride);
                         int firstZ = fromZ + Math.floorMod(-fromZ, safeStride);
                         for (int x = firstX; x <= toX; x += safeStride) {
@@ -180,50 +266,8 @@ public final class SeedTerrainSampler {
         } finally {
             randomState.garbageCollect();
         }
-        return new Preview(blocks, columns, minY, maxY, seed, context.dimension());
-    }
-
-    /**
-     * Runs the actual biome-registered carvers for source chunks in the
-     * generator's influence radius. The output is a private write-through sink:
-     * it applies carved positions only to this preview ProtoChunk.
-     */
-    private static void applyPreviewCarvers(ProtoChunk target, ChunkPos targetPos,
-                                             ChunkGenerator generator, RandomState randomState,
-                                             net.minecraft.world.level.biome.NoiseBiomeResolver biomeResolver,
-                                             net.minecraft.world.level.levelgen.PositionalRandomFactory randomFactory,
-                                             LevelHeightAccessor height) {
-                CarverOutput output = new CarverOutput() {
-            @Override public int minY() { return height.getMinY(); }
-            @Override public int maxY() { return height.getMaxY(); }
-            @Override public void carve(int localX, int y, int localZ) {
-                if (localX < 0 || localX > 15 || localZ < 0 || localZ > 15
-                        || y < height.getMinY() || y >= height.getMaxY()) return;
-                BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos(
-                        targetPos.getMinBlockX() + localX, y, targetPos.getMinBlockZ() + localZ);
-                BlockState existing = target.getBlockState(blockPos);
-                if (existing == null || existing.isAir() || !existing.getFluidState().isEmpty()
-                        || existing.is(Blocks.BEDROCK)) return;
-                target.setBlockState(blockPos, Blocks.CAVE_AIR.defaultBlockState(), 0);
-            }
-        };
-
-        int range = 8;
-        for (int sourceX = targetPos.x() - range; sourceX <= targetPos.x() + range; sourceX++) {
-            for (int sourceZ = targetPos.z() - range; sourceZ <= targetPos.z() + range; sourceZ++) {
-                int biomeX = QuartPos.fromBlock(sourceX * 16 + 8);
-                int biomeY = QuartPos.fromBlock(generator.getSeaLevel());
-                int biomeZ = QuartPos.fromBlock(sourceZ * 16 + 8);
-                var biome = biomeResolver.getNoiseBiome(biomeX, biomeY, biomeZ);
-                for (var carverHolder : biome.value().getGenerationSettings().getCarvers()) {
-                    WorldCarver carver = carverHolder.value();
-                    var random = randomFactory.at(sourceX, 0, sourceZ);
-                    if (!carver.isStartChunk(random)) continue;
-                    carver.carve(randomState.verticalAnchors(), random, targetPos,
-                            new ChunkPos(sourceX, sourceZ), output);
-                }
-            }
-        }
+        return new Preview(blocks, columns, minY, maxY, seed, context.dimension(),
+                chunks.size(), decoratedChunks, structureStarts);
     }
 
     private static int fallbackColor(String id) {
