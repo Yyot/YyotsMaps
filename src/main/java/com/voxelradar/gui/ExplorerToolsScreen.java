@@ -145,7 +145,8 @@ public class ExplorerToolsScreen extends Screen {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B1018);
         graphics.centeredText(this.font, this.title, this.width / 2, 18, 0xFFFFFFFF);
         graphics.centeredText(this.font, "STRUCTURE FINDER", this.width / 2, 34, 0xFF78B7FF);
-        graphics.centeredText(this.font, "BIOME FINDER", this.width / 2, this.height / 2 + 80, 0xFF78D6A3);
+        int biomeHeadingY = 48 + ((STRUCTURES.size() + 2) / 3) * 24 + 10;
+        graphics.centeredText(this.font, "BIOME FINDER", this.width / 2, biomeHeadingY, 0xFF78D6A3);
         graphics.centeredText(this.font,
                 "Uses the active world's /locate command and datapacks. Server permissions may apply.",
                 this.width / 2, this.height - 18, 0xFF9AA5B4);
