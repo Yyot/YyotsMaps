@@ -11,6 +11,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 
 /** GPU-backed 256x256 map images, regenerated only when a region changes. */
@@ -33,11 +34,22 @@ public final class MapRegionTextureCache {
         if (cached != null) client.getTextureManager().release(cached.id);
 
         int[] pixels = new int[256 * 256];
+        Map<Long, CachedColumn> heightLookup = new HashMap<>(columns.size() * 2);
+        for (CachedColumn column : columns) {
+            heightLookup.put(WorldCacheManager.packXZ(column.worldX(), column.worldZ()), column);
+        }
         for (CachedColumn column : columns) {
             int x = Math.floorMod(column.worldX(), 256);
             int z = Math.floorMod(column.worldZ(), 256);
+            int west = neighborY(heightLookup, column.worldX() - 1, column.worldZ(), column.y());
+            int east = neighborY(heightLookup, column.worldX() + 1, column.worldZ(), column.y());
+            int north = neighborY(heightLookup, column.worldX(), column.worldZ() - 1, column.y());
+            int south = neighborY(heightLookup, column.worldX(), column.worldZ() + 1, column.y());
+            float relief = 1.0f + (west - east) * 0.028f + (north - south) * 0.028f;
+            relief = Math.max(0.70f, Math.min(1.30f, relief));
+            if (Math.floorMod(column.y(), 8) == 0) relief *= 0.94f;
             int rgb = biomeOverlay ? biomeColor(column.biome()) : column.rgb();
-            pixels[z * 256 + x] = 0xFF000000 | (rgb & 0x00FFFFFF);
+            pixels[z * 256 + x] = shade(rgb, relief);
         }
 
         Identifier id = Identifier.fromNamespaceAndPath("voxelradar3d",
@@ -56,6 +68,18 @@ public final class MapRegionTextureCache {
         Minecraft client = Minecraft.getInstance();
         for (Entry entry : TEXTURES.values()) client.getTextureManager().release(entry.id);
         TEXTURES.clear();
+    }
+
+    private static int neighborY(Map<Long, CachedColumn> lookup, int x, int z, int fallback) {
+        CachedColumn neighbor = lookup.get(WorldCacheManager.packXZ(x, z));
+        return neighbor == null ? fallback : neighbor.y();
+    }
+
+    private static int shade(int rgb, float factor) {
+        int r = Math.max(0, Math.min(255, Math.round(((rgb >> 16) & 255) * factor)));
+        int g = Math.max(0, Math.min(255, Math.round(((rgb >> 8) & 255) * factor)));
+        int b = Math.max(0, Math.min(255, Math.round((rgb & 255) * factor)));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private static String sanitize(String value) {
