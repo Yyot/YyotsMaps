@@ -1,5 +1,6 @@
 package com.voxelradar.render;
 
+import com.voxelradar.config.MinimapSettings;
 import com.voxelradar.map.CachedColumn;
 import com.voxelradar.map.WorldCacheManager;
 import com.voxelradar.waypoint.Waypoint;
@@ -26,7 +27,6 @@ public class Minimap3DRenderer {
     private final WorldCacheManager cacheManager;
     private final WaypointManager waypointManager;
 
-    private static final int MAP_SIZE = 136;
     private static final int PADDING = 12;
     private static final int[] ZOOM_RADII = {18, 26, 36};
     private static final float[] ZOOM_SCALES = {2.9f, 2.1f, 1.55f};
@@ -124,15 +124,24 @@ public class Minimap3DRenderer {
     public void render(GuiGraphicsExtractor graphics, LocalPlayer player) {
         Minecraft mc = Minecraft.getInstance();
         int screenWidth = mc.getWindow().getGuiScaledWidth();
-        int boxX = screenWidth - MAP_SIZE - PADDING;
-        int boxY = PADDING;
+        int screenHeight = mc.getWindow().getGuiScaledHeight();
+        int mapSize = MinimapSettings.size;
+        int boxX = switch (MinimapSettings.position) {
+            case 1, 3 -> PADDING;
+            default -> screenWidth - mapSize - PADDING;
+        };
+        int boxY = switch (MinimapSettings.position) {
+            case 2, 3 -> screenHeight - mapSize - 30;
+            default -> PADDING;
+        };
 
         // Outer frame
         int borderColor = activeCaveMode ? 0xFF9B59B6 : 0xFF4A90E2;
-        graphics.fill(boxX - 2, boxY - 2, boxX + MAP_SIZE + 2, boxY + MAP_SIZE + 2, 0xD4101318);
-        graphics.outline(boxX - 2, boxY - 2, MAP_SIZE + 4, MAP_SIZE + 4, borderColor);
+        graphics.fill(boxX - 2, boxY - 2, boxX + mapSize + 2, boxY + mapSize + 2, 0xD4101318);
+        graphics.outline(boxX - 2, boxY - 2, mapSize + 4, mapSize + 4, borderColor);
 
-        float yawRad = (float) Math.toRadians(-player.getYRot() + 180.0f);
+        float yawRad = MinimapSettings.northLocked ? 0.0f
+                : (float) Math.toRadians(-player.getYRot() + 180.0f);
         float cos = Mth.cos(yawRad);
         float sin = Mth.sin(yawRad);
 
@@ -147,15 +156,15 @@ public class Minimap3DRenderer {
 
         projected.sort(Comparator.comparingDouble(p -> (p.rx + p.rz)));
 
-        int centerX = boxX + MAP_SIZE / 2;
-        int centerY = boxY + MAP_SIZE / 2 + 8;
-        float scale = ZOOM_SCALES[zoomIndex];
+        int centerX = boxX + mapSize / 2;
+        int centerY = boxY + mapSize / 2 + 8;
+        float scale = ZOOM_SCALES[zoomIndex] * (mapSize / 136.0f);
 
         for (Projected p : projected) {
             int isoX = centerX + Math.round((p.rx - p.rz) * scale);
             int isoY = centerY + Math.round(((p.rx + p.rz) * 0.5f - p.col.dy * 0.85f) * scale);
 
-            if (isoX < boxX + 3 || isoX > boxX + MAP_SIZE - 3 || isoY < boxY + 3 || isoY > boxY + MAP_SIZE - 3) {
+            if (!insideMap(isoX, isoY, centerX, centerY, mapSize)) {
                 continue;
             }
 
@@ -173,7 +182,7 @@ public class Minimap3DRenderer {
             int bx = centerX + Math.round((rx - rz) * scale);
             int by = centerY + Math.round(((rx + rz) * 0.5f) * scale);
 
-            if (bx >= boxX + 4 && bx <= boxX + MAP_SIZE - 4 && by >= boxY + 4 && by <= boxY + MAP_SIZE - 4) {
+            if (insideMap(bx, by, centerX, centerY, mapSize)) {
                 int r = blip.isPlayer ? 2 : 1;
                 graphics.fill(bx - r, by - r, bx + r + 1, by + r + 1, blip.color);
             }
@@ -193,8 +202,8 @@ public class Minimap3DRenderer {
                 int wy = centerY + Math.round(((rx + rz) * 0.5f) * scale);
 
                 // Clamp waypoint icon to minimap border if far away (like Xaero's)
-                int clampedX = Math.clamp(wx, boxX + 5, boxX + MAP_SIZE - 5);
-                int clampedY = Math.clamp(wy, boxY + 5, boxY + MAP_SIZE - 5);
+                int clampedX = Math.clamp(wx, boxX + 5, boxX + mapSize - 5);
+                int clampedY = Math.clamp(wy, boxY + 5, boxY + mapSize - 5);
 
                 graphics.fill(clampedX - 3, clampedY - 3, clampedX + 3, clampedY + 3, 0xFF000000);
                 graphics.fill(clampedX - 2, clampedY - 2, clampedX + 2, clampedY + 2, wp.getColor());
@@ -214,10 +223,20 @@ public class Minimap3DRenderer {
 
         // Coordinates & Biome Footer
         String coords = String.format("%d, %d, %d", player.getBlockX(), player.getBlockY(), player.getBlockZ());
-        graphics.centeredText(mc.font, coords, boxX + MAP_SIZE / 2, boxY + MAP_SIZE + 5, 0xFFEAEAEA);
+        graphics.centeredText(mc.font, coords, boxX + mapSize / 2, boxY + mapSize + 5, 0xFFEAEAEA);
 
         String subInfo = (activeCaveMode ? "[CAVE] " : "") + "M: Map | U: Waypoints";
-        graphics.centeredText(mc.font, subInfo, boxX + MAP_SIZE / 2, boxY + MAP_SIZE + 16, 0xFF9AA5B4);
+        graphics.centeredText(mc.font, subInfo, boxX + mapSize / 2, boxY + mapSize + 16, 0xFF9AA5B4);
+    }
+
+    private boolean insideMap(int x, int y, int centerX, int centerY, int size) {
+        if (!MinimapSettings.circle) {
+            int left = centerX - size / 2, top = centerY - size / 2;
+            return x >= left + 3 && x <= left + size - 3 && y >= top + 3 && y <= top + size - 3;
+        }
+        int radius = size / 2 - 3;
+        int dx = x - centerX, dy = y - (centerY - 8);
+        return dx * dx + dy * dy <= radius * radius;
     }
 
     private int applyShade(int rgb, float factor) {
