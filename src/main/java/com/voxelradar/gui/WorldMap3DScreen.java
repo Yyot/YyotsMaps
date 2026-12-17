@@ -285,41 +285,59 @@ public class WorldMap3DScreen extends Screen {
                 case "minecraft:the_end" -> Level.END;
                 default -> Level.OVERWORLD;
             };
-            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling native seed terrain without generating or saving chunks..."));
+            var seed = SeedWorldInfo.getWorldSeed();
+            if (seed.isEmpty()) {
+                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No world seed is available. Add it to config/voxelradar3d/seeds/<world>.txt to preview it."));
+                return;
+            }
+            long previewSeed = seed.getAsLong();
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Building an isolated seed/dimension preview (no live chunks will be touched)..."));
             server.execute(() -> {
                 try {
                     var level = server.getLevel(key);
                     if (level == null) throw new IllegalStateException("Dimension is not available");
-                    var preview = com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
-                            level, originX, originZ, 24, originY + 48, 96, 2);
-                    List<WorldExplorerSampler.BlockColumn> display = new ArrayList<>(preview.blocks().size());
-                    for (var block : preview.blocks()) {
-                        String path = block.blockId().substring(block.blockId().indexOf(':') + 1);
-                        display.add(new WorldExplorerSampler.BlockColumn(block.x(), block.y(), block.z(),
-                                block.color(), block.blockId(), path.contains("leaves"), path.contains("log"), false));
-                    }
-                    var snapshot = new WorldExplorerSampler.Snapshot(display, List.of(),
-                            preview.sampledColumns(), 0, preview.minY(), preview.maxY());
-                    mc.execute(() -> {
-                        detailSnapshot = snapshot;
-                        detailSnapshotAt = System.nanoTime();
-                        detailMeshLod = desiredDetailLod();
-                        detailSections = buildDetailSections(snapshot, dimension, detailMeshLod);
-                        detailCenterX = originX;
-                        detailCenterZ = originZ;
-                        detailCutY = originY + 48;
-                        detailDepth = 96;
-                        seedPreviewActive = true;
-                        seedPreviewDimension = dimension;
-                        showLiveBlocks = true;
-                        flatTopDown = false;
-                        zoom = Math.max(zoom, 7.0f);
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Loaded " +
-                                snapshot.columns().size() + " base-terrain blocks. Trees, structures and decoration are not part of noise preview."));
-                    });
+                    var context = com.voxelradar.seed.SeedTerrainSampler.captureContext(level);
+                    java.util.concurrent.CompletableFuture
+                            .supplyAsync(() -> com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
+                                    context, previewSeed, originX, originZ, 24, originY + 48, 96, 2),
+                                    com.voxelradar.map.PreviewGenerationEngine.executor())
+                            .whenComplete((preview, error) -> mc.execute(() -> {
+                                if (error != null) {
+                                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                                    if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                            "§c[VoxelRadar] Isolated seed preview failed: " + cause.getMessage()));
+                                    return;
+                                }
+                                List<WorldExplorerSampler.BlockColumn> display = new ArrayList<>(preview.blocks().size());
+                                for (var block : preview.blocks()) {
+                                    String path = block.blockId().substring(block.blockId().indexOf(':') + 1);
+                                    display.add(new WorldExplorerSampler.BlockColumn(block.x(), block.y(), block.z(),
+                                            block.color(), block.blockId(), path.contains("leaves"),
+                                            path.contains("log") || path.contains("stem"), path.contains("water")));
+                                }
+                                var snapshot = new WorldExplorerSampler.Snapshot(display, List.of(),
+                                        preview.sampledColumns(), 0, preview.minY(), preview.maxY());
+                                detailSnapshot = snapshot;
+                                detailSnapshotAt = System.nanoTime();
+                                detailMeshLod = desiredDetailLod();
+                                detailSections = buildDetailSections(snapshot, dimension, detailMeshLod);
+                                detailCenterX = originX;
+                                detailCenterZ = originZ;
+                                detailCutY = originY + 48;
+                                detailDepth = 96;
+                                seedPreviewActive = true;
+                                seedPreviewDimension = dimension;
+                                showLiveBlocks = true;
+                                flatTopDown = false;
+                                zoom = Math.max(zoom, 7.0f);
+                                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Generated "
+                                        + snapshot.columns().size() + " base-terrain blocks from seed " + preview.seed()
+                                        + ". Surface decoration, caves, and structures are separate generation stages."));
+                            }));
                 } catch (Exception ex) {
                     mc.execute(() -> {
-                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Seed terrain preview failed: " + ex.getMessage()));
+                        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                                "§c[VoxelRadar] Seed terrain preview failed: " + ex.getMessage()));
                     });
                 }
             });
