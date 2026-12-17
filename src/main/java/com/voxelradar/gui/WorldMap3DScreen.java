@@ -38,9 +38,14 @@ public class WorldMap3DScreen extends Screen {
     private final WaypointManager waypointManager;
 
     private double cameraX;
+    private double cameraY = 64.0;
     private double cameraZ;
     private float rotationDeg = 45.0f;
     private float zoom = 4.5f;
+    private final MapCamera mapCamera = new MapCamera();
+    private boolean detachedCamera;
+    private boolean cameraForward, cameraBackward, cameraLeft, cameraRight, cameraUp, cameraDown;
+    private long lastCameraTickNanos;
 
     private int hoveredWorldX = 0;
     private int hoveredWorldY = 64;
@@ -85,7 +90,10 @@ public class WorldMap3DScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
             this.cameraX = mc.player.getX();
+            this.cameraY = mc.player.getY();
             this.cameraZ = mc.player.getZ();
+            mapCamera.setPosition(cameraX, cameraY, cameraZ);
+            mapCamera.setRotation(rotationDeg, -35.0f);
             String current = mc.level == null ? "minecraft:overworld" : mc.level.dimension().identifier().toString();
             for (int i = 0; i < DIMENSIONS.length; i++) if (DIMENSIONS[i].equals(current)) dimensionIndex = i;
             selectedDimension = current;
