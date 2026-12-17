@@ -31,7 +31,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * tooltip, and side-panel overlays after the terrain texture is submitted.
  */
 public final class WorldExplorerOffscreenRenderer {
-    public record Draw(WorldExplorerMeshCache.Mesh mesh, int x, int y, int size, int rotation) {}
+    public record Draw(WorldExplorerMeshCache.Mesh mesh, int x, int y, int size, int rotation,
+                       java.util.Map<String, BakedBlockModelRasterizer.ModelShape> modelShapes) {
+        public Draw(WorldExplorerMeshCache.Mesh mesh, int x, int y, int size, int rotation) {
+            this(mesh, x, y, size, rotation, java.util.Map.of());
+        }
+    }
 
     private static final AtomicBoolean BUILDING = new AtomicBoolean();
     private static volatile TextureTarget target;
@@ -85,7 +90,7 @@ public final class WorldExplorerOffscreenRenderer {
         NativeImage image = new NativeImage(width, height, false);
         try {
             for (Draw draw : draws) {
-                int[] source = WorldExplorerMeshTextureCache.rasterizePixels(draw.mesh(), draw.rotation());
+                int[] source = WorldExplorerMeshTextureCache.rasterizePixels(draw.mesh(), draw.rotation(), draw.modelShapes());
                 int half = draw.size() / 2;
                 int left = draw.x() - half, top = draw.y() - half;
                 int right = left + draw.size(), bottom = top + draw.size();
