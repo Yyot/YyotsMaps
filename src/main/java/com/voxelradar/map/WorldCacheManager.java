@@ -214,6 +214,10 @@ public class WorldCacheManager {
         dirtyRegions.add(regionKey(dimension, regionCoordinate(x), regionCoordinate(z)));
     }
 
+    public CachedColumn getColumn(String dimensionKey, int x, int z) {
+        return getDimensionMap(dimensionKey).get(packXZ(x, z));
+    }
+
     public Collection<CachedColumn> getAllExplored(String dimensionKey) {
         return getDimensionMap(dimensionKey).values();
     }
