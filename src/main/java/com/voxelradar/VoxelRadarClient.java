@@ -1,6 +1,7 @@
 package com.voxelradar;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.voxelradar.config.MinimapSettings;
 import com.voxelradar.gui.WaypointManagerScreen;
 import com.voxelradar.gui.WorldMap3DScreen;
 import com.voxelradar.map.WorldCacheManager;
@@ -36,6 +37,7 @@ public class VoxelRadarClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        MinimapSettings.load();
         keyWorldMap = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.voxelradar3d.world_map", InputConstants.Type.KEYBOARD, InputConstants.KEY_M, KeyMapping.Category.MISC
         ));
