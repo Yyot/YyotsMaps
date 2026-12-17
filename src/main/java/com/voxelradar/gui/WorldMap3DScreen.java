@@ -10,7 +10,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.input.MouseButtonEvent;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,7 +46,7 @@ public class WorldMap3DScreen extends Screen {
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
-            mc.setScreen(new WaypointManagerScreen(waypointManager, this));
+            mc.gui.setScreenAndShow(new WaypointManagerScreen(waypointManager, this));
         }).bounds(12, 12, 105, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Center Player"), btn -> {
@@ -65,7 +65,7 @@ public class WorldMap3DScreen extends Screen {
 
         this.addRenderableWidget(Button.builder(Component.literal("+ Waypoint Here"), btn -> {
             if (mc.level != null) {
-                String dim = mc.level.dimension().location().toString();
+                String dim = mc.level.dimension().identifier().toString();
                 int idx = waypointManager.getWaypointsForDimension(dim).size() + 1;
                 waypointManager.addWaypoint(new Waypoint(
                         "Map Pin #" + idx, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ,
@@ -76,7 +76,7 @@ public class WorldMap3DScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xEE0B0E14);
 
         Minecraft mc = Minecraft.getInstance();
@@ -110,7 +110,7 @@ public class WorldMap3DScreen extends Screen {
         double closestMouseDist = Double.MAX_VALUE;
 
         for (MapTile tile : visibleTiles) {
-            int relY = Mth.clamp(tile.col.y() - 64, -30, 80);
+            int relY = Math.clamp(tile.col.y() - 64, -30, 80);
             int sx = centerX + Math.round((tile.rx - tile.rz) * zoom);
             int sy = centerY + Math.round(((tile.rx + tile.rz) * 0.5f - relY * 0.55f) * zoom);
 
@@ -125,7 +125,7 @@ public class WorldMap3DScreen extends Screen {
             graphics.fill(sx, sy, sx + blockHalf, sy + h, rightCol);
             graphics.fill(sx - blockHalf, sy - blockHalf, sx + blockHalf, sy, topCol);
 
-            double distSq = Math.pow(mouseX - sx, 2) + Math.pow(mouseY - sy, 2);
+            double distSq = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
             if (distSq < closestMouseDist) {
                 closestMouseDist = distSq;
                 hoveredWorldX = tile.col.worldX();
@@ -169,12 +169,12 @@ public class WorldMap3DScreen extends Screen {
         );
         graphics.centeredText(this.font, footer, this.width / 2, this.height - 15, 0xFFD0D8E4);
 
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (event.button() == 0) {
             float rad = (float) Math.toRadians(-rotationDeg);
             float cos = Mth.cos(rad);
             float sin = Mth.sin(rad);
@@ -183,11 +183,11 @@ public class WorldMap3DScreen extends Screen {
             cameraX -= (isoDx * cos - isoDz * sin);
             cameraZ -= (isoDx * sin + isoDz * cos);
             return true;
-        } else if (button == 1) {
+        } else if (event.button() == 1) {
             rotationDeg = (rotationDeg + (float) dragX * 0.6f) % 360.0f;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
@@ -197,27 +197,21 @@ public class WorldMap3DScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) return true;
-
-        if (button == 0 && mouseY > 36 && mouseY < this.height - 24) {
-            long now = System.currentTimeMillis();
-            if (now - lastClickTime < 300) {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.player != null) {
-                    waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
-                    this.onClose();
-                    return true;
-                }
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() == 1 && event.y() > 36 && event.y() < this.height - 24) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null) {
+                String dim = mc.level.dimension().identifier().toString();
+                int idx = waypointManager.getWaypointsForDimension(dim).size() + 1;
+                waypointManager.addWaypoint(new Waypoint(
+                        "Map Pin #" + idx, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ,
+                        WaypointManager.pickColor(idx), dim, true
+                ));
+                return true;
             }
-            lastClickTime = now;
         }
-        return false;
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_T) {
+        if (event.button() == 0 && event.y() > 36 && event.y() < this.height - 24 && doubleClick) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
                 waypointManager.teleportTo(mc.player, hoveredWorldX, hoveredWorldY + 1, hoveredWorldZ);
@@ -225,11 +219,7 @@ public class WorldMap3DScreen extends Screen {
                 return true;
             }
         }
-        if (keyCode == GLFW.GLFW_KEY_M) {
-            this.onClose();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return false;
     }
 
     @Override
