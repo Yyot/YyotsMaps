@@ -83,7 +83,7 @@ public class VoxelRadarClient implements ClientModInitializer {
                     ));
                     client.player.sendOverlayMessage(
                             Component.literal("§c[VoxelRadar 3D] Death waypoint saved at "
-                                    + client.player.getBlockX() + ", " + client.player.getBlockY() + ", " + client.player.getBlockZ()),
+                                    + client.player.getBlockX() + ", " + client.player.getBlockY() + ", " + client.player.getBlockZ())
                     );
                 }
             } else {
@@ -107,8 +107,7 @@ public class VoxelRadarClient implements ClientModInitializer {
                         true
                 ));
                 client.player.sendOverlayMessage(
-                        Component.literal("§a[VoxelRadar 3D] Saved Waypoint #" + count + " (Press U to manage/teleport)"),
-                        true
+                        Component.literal("§a[VoxelRadar 3D] Saved Waypoint #" + count + " (Press U to manage/teleport)")
                 );
             }
             while (keyWaypointMenu.consumeClick()) {
@@ -119,7 +118,7 @@ public class VoxelRadarClient implements ClientModInitializer {
             }
             while (keyCaveMode.consumeClick()) {
                 String mode = MINIMAP_RENDERER.cycleCaveMode();
-                client.player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Cave Mode: " + mode), true);
+                client.player.sendOverlayMessage(Component.literal("§b[VoxelRadar 3D] Cave Mode: " + mode));
             }
 
             // Scan local chunks & entities every 4 ticks
