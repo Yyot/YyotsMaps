@@ -1,6 +1,7 @@
 package com.voxelradar.gui;
 
 import com.voxelradar.map.CachedColumn;
+import com.voxelradar.map.AnvilRegionReader;
 import com.voxelradar.map.MapRegionTextureCache;
 import com.voxelradar.gui.MinimapSettingsScreen;
 import com.voxelradar.map.WorldCacheManager;
@@ -255,7 +256,7 @@ public class WorldMap3DScreen extends Screen {
             int originX = mc.player.getBlockX();
             int originY = mc.player.getBlockY();
             int originZ = mc.player.getBlockZ();
-            Object key = switch (dimension) {
+            var key = switch (dimension) {
                 case "minecraft:the_nether" -> Level.NETHER;
                 case "minecraft:the_end" -> Level.END;
                 default -> Level.OVERWORLD;
@@ -263,7 +264,7 @@ public class WorldMap3DScreen extends Screen {
             mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Sampling native seed terrain without generating or saving chunks..."));
             server.execute(() -> {
                 try {
-                    var level = server.getLevel((net.minecraft.resources.ResourceKey<Level>) key);
+                    var level = server.getLevel(key);
                     if (level == null) throw new IllegalStateException("Dimension is not available");
                     var preview = com.voxelradar.seed.SeedTerrainSampler.sampleBaseTerrain(
                             level, originX, originZ, 24, originY + 48, 96, 2);
