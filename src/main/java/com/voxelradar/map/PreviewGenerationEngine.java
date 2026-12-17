@@ -46,6 +46,23 @@ public final class PreviewGenerationEngine {
         return CompletableFuture.supplyAsync(() -> build(snapshot, dimension, lod, revision), EXECUTOR);
     }
 
+    /**
+     * Builds all three terrain detail tiers from one immutable capture. The
+     * caller selects the tier per section at draw time; no client-world reads
+     * or GPU work occur on these workers.
+     */
+    public static CompletableFuture<List<SectionMesh>> buildLodMeshes(
+            WorldExplorerSampler.Snapshot snapshot, String dimension, long revision) {
+        if (snapshot == null) return CompletableFuture.completedFuture(List.of());
+        return CompletableFuture.supplyAsync(() -> {
+            List<SectionMesh> result = new ArrayList<>();
+            for (int lod : new int[]{8, 4, 1}) {
+                result.addAll(build(snapshot, dimension, lod, revision));
+            }
+            return List.copyOf(result);
+        }, EXECUTOR);
+    }
+
     private static List<SectionMesh> build(WorldExplorerSampler.Snapshot snapshot,
                                            String dimension, int lod, long revision) {
         Map<WorldExplorerMeshCache.SectionKey, List<WorldExplorerMeshCache.Block>> grouped = new HashMap<>();
