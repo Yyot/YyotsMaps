@@ -30,6 +30,7 @@ public class WorldMap3DScreen extends Screen {
     private int hoveredWorldY = 64;
     private int hoveredWorldZ = 0;
     private long lastClickTime = 0;
+    private boolean showWaypoints = true;
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -46,7 +47,7 @@ public class WorldMap3DScreen extends Screen {
         }
 
         this.addRenderableWidget(Button.builder(Component.literal("Waypoints (U)"), btn -> {
-            mc.gui.setScreenAndShow(new WaypointManagerScreen(waypointManager, this));
+            mc.setScreenAndShow(new WaypointManagerScreen(waypointManager, this));
         }).bounds(12, 12, 105, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Center Player"), btn -> {
@@ -73,6 +74,20 @@ public class WorldMap3DScreen extends Screen {
                 ));
             }
         }).bounds(327, 12, 115, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Find"), btn ->
+                mc.setScreenAndShow(new ExplorerToolsScreen(this)))
+                .bounds(447, 12, 64, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Pins: ON"), btn -> {
+            showWaypoints = !showWaypoints;
+            btn.setMessage(Component.literal(showWaypoints ? "Pins: ON" : "Pins: OFF"));
+        }).bounds(516, 12, 78, 20).build());
+
+        this.addRenderableWidget(Button.builder(Component.literal("Copy Coords"), btn -> {
+            mc.keyboardHandler.setClipboard(hoveredWorldX + " " + (hoveredWorldY + 1) + " " + hoveredWorldZ);
+            if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Cursor coordinates copied"));
+        }).bounds(599, 12, 100, 20).build());
     }
 
     @Override
@@ -135,7 +150,7 @@ public class WorldMap3DScreen extends Screen {
         }
 
         // Render Waypoints on World Map
-        for (Waypoint wp : waypointManager.getWaypointsForDimension(dim)) {
+        if (showWaypoints) for (Waypoint wp : waypointManager.getWaypointsForDimension(dim)) {
             if (!wp.isEnabled()) continue;
             double dx = wp.getX() - cameraX;
             double dz = wp.getZ() - cameraZ;
