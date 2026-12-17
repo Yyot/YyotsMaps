@@ -29,7 +29,7 @@ public final class WorldExplorerMeshTextureCache {
     public static synchronized Identifier getTexture(WorldExplorerMeshCache.SectionKey key, long revision,
                                                        WorldExplorerMeshCache.Mesh mesh, float rotationDeg) {
         int rotation = Math.floorMod(Math.round(rotationDeg), 360);
-        String cacheKey = key.dimension() + "|" + key.sectionX() + "|" + key.sectionY() + "|" + key.sectionZ();
+        String cacheKey = key.dimension() + "|" + key.sectionX() + "|" + key.sectionY() + "|" + key.sectionZ() + "|lod" + mesh.lod();
         Entry old = TEXTURES.get(cacheKey);
         if (old != null && old.revision == revision && old.rotationBucket == rotation && old.lod == mesh.lod()) return old.id;
         Minecraft client = Minecraft.getInstance();
