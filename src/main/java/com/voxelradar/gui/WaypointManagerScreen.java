@@ -93,7 +93,7 @@ public class WaypointManagerScreen extends Screen {
                 if (mc.player != null) {
                     waypointManager.teleportTo(mc.player, wp.getX(), wp.getY(), wp.getZ());
                 }
-                mc.gui.setScreenAndShow(null);
+                mc.setScreenAndShow(null);
             }).bounds(startX + 271, currentRowY, 75, 20).build());
 
             // Delete Button
