@@ -4,6 +4,8 @@ import com.voxelradar.map.CachedColumn;
 import com.voxelradar.map.MapRegionTextureCache;
 import com.voxelradar.gui.MinimapSettingsScreen;
 import com.voxelradar.map.WorldCacheManager;
+import com.voxelradar.map.WorldExplorerSampler;
+import net.minecraft.client.multiplayer.ClientLevel;
 import com.voxelradar.seed.SeedWorldInfo;
 import com.voxelradar.seed.SlimeChunkFinder;
 import com.voxelradar.seed.SlimeClusterFinder;
@@ -50,6 +52,15 @@ public class WorldMap3DScreen extends Screen {
     private int dimensionIndex = 0;
     private boolean flatTopDown = false;
     private int activeTab = 0;
+    private boolean showLiveBlocks = true;
+    private boolean showSpawnerMarkers = true;
+    private int detailDepth = 64;
+    private WorldExplorerSampler.Snapshot detailSnapshot;
+    private long detailSnapshotAt;
+    private int detailCenterX = Integer.MIN_VALUE;
+    private int detailCenterZ = Integer.MIN_VALUE;
+    private int detailCutY = Integer.MIN_VALUE;
+    private String hoveredBlockId = "unknown";
 
     public WorldMap3DScreen(WorldCacheManager cacheManager, WaypointManager waypointManager) {
         super(Component.literal("VoxelRadar 3D World Map"));
@@ -380,6 +391,33 @@ public class WorldMap3DScreen extends Screen {
                     mc.setScreenAndShow(new MinimapSettingsScreen(this)))
                     .bounds(12, 184, 166, 20).build());
         }
+        if (activeTab == 1) {
+            this.addRenderableWidget(Button.builder(Component.literal("Live Blocks: ON"), btn -> {
+                showLiveBlocks = !showLiveBlocks;
+                btn.setMessage(Component.literal(showLiveBlocks ? "Live Blocks: ON" : "Live Blocks: OFF"));
+                detailSnapshot = null;
+            }).bounds(12, 208, 166, 20).build());
+            this.addRenderableWidget(Button.builder(Component.literal("Spawners: ON"), btn -> {
+                showSpawnerMarkers = !showSpawnerMarkers;
+                btn.setMessage(Component.literal(showSpawnerMarkers ? "Spawners: ON" : "Spawners: OFF"));
+                detailSnapshot = null;
+            }).bounds(12, 232, 166, 20).build());
+            this.addRenderableWidget(Button.builder(Component.literal("Detail Depth: 64"), btn -> {
+                detailDepth = detailDepth == 64 ? 128 : detailDepth == 128 ? 192 : 64;
+                btn.setMessage(Component.literal("Detail Depth: " + detailDepth));
+                detailSnapshot = null;
+            }).bounds(12, 256, 166, 20).build());
+            this.addRenderableWidget(Button.builder(Component.literal("Cut Y -1"), btn -> {
+                heightSliceEnabled = true;
+                heightSliceY--;
+                detailSnapshot = null;
+            }).bounds(12, 280, 80, 20).build());
+            this.addRenderableWidget(Button.builder(Component.literal("Cut Y +1"), btn -> {
+                heightSliceEnabled = true;
+                heightSliceY++;
+                detailSnapshot = null;
+            }).bounds(98, 280, 80, 20).build());
+        }
 
         }
     }
@@ -409,7 +447,9 @@ public class WorldMap3DScreen extends Screen {
         int maxWorldX = (int) Math.ceil(cameraX + viewRadiusBlocks);
         int minWorldZ = (int) Math.floor(cameraZ - viewRadiusBlocks);
         int maxWorldZ = (int) Math.ceil(cameraZ + viewRadiusBlocks);
-        if (!flatTopDown) {
+        boolean liveDetailView = !flatTopDown && showLiveBlocks && zoom >= 7.0f
+                && mc.level instanceof ClientLevel && dim.equals(mc.level.dimension().identifier().toString());
+        if (!flatTopDown && !liveDetailView) {
             int detailStride = zoom < 1.5f ? 4 : zoom < 2.5f ? 2 : 1;
             for (CachedColumn col : cacheManager.getColumnsInBounds(dim, minWorldX, minWorldZ, maxWorldX, maxWorldZ, detailStride)) {
                 double dx = col.worldX() - cameraX;
@@ -488,6 +528,87 @@ public class WorldMap3DScreen extends Screen {
             }
         }
 
+
+        // Close-zoom live explorer: sample real block states from loaded client chunks.
+        if (liveDetailView) {
+            int sampleX = (int) Math.floor(cameraX);
+            int sampleZ = (int) Math.floor(cameraZ);
+            int cutY = heightSliceEnabled ? heightSliceY : mc.player.getBlockY() + 96;
+            long now = System.nanoTime();
+            boolean refresh = detailSnapshot == null || now - detailSnapshotAt > 750_000_000L
+                    || Math.abs(sampleX - detailCenterX) >= 2 || Math.abs(sampleZ - detailCenterZ) >= 2
+                    || cutY != detailCutY;
+            if (refresh) {
+                int radius = Math.clamp(viewRadiusBlocks, 8, 20);
+                detailSnapshot = WorldExplorerSampler.capture((ClientLevel) mc.level, sampleX, sampleZ,
+                        radius, cutY, detailDepth, showSpawnerMarkers);
+                detailSnapshotAt = now;
+                detailCenterX = sampleX;
+                detailCenterZ = sampleZ;
+                detailCutY = cutY;
+            }
+            if (detailSnapshot != null) {
+                double nearest = Double.MAX_VALUE;
+                for (WorldExplorerSampler.BlockColumn block : detailSnapshot.columns()) {
+                    double dx = block.x() - cameraX;
+                    double dz = block.z() - cameraZ;
+                    float rx = (float) (dx * cos - dz * sin);
+                    float rz = (float) (dx * sin + dz * cos);
+                    int sx = centerX + Math.round((rx - rz) * zoom);
+                    int relY = Math.clamp(block.y() - 64, -96, 160);
+                    int sy = centerY + Math.round(((rx + rz) * 0.5f - relY * 0.55f) * zoom);
+                    int half = Math.max(2, Math.round(zoom * 0.42f));
+                    if (sx < 190 || sx > this.width + 24 || sy < 35 || sy > this.height - 20) continue;
+                    int color = block.color();
+                    int left = applyShade(color, 0.76f);
+                    int right = applyShade(color, 0.58f);
+                    int top = applyShade(color, 1.08f);
+                    int columnHeight = Math.clamp(Math.round((relY + 96) * 0.12f * zoom), 2, 72);
+                    graphics.fill(sx - half, sy, sx, sy + columnHeight, left);
+                    graphics.fill(sx, sy, sx + half, sy + columnHeight, right);
+                    graphics.fill(sx - half, sy - half, sx + half, sy, top);
+                    if (block.leaves()) {
+                        graphics.fill(sx - half, sy - half, sx + half, sy + half, applyShade(color, 1.18f));
+                    } else if (block.log()) {
+                        int stem = Math.max(1, half / 3);
+                        graphics.fill(sx - stem, sy - half, sx + stem, sy + half, top);
+                    }
+                    double distance = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        hoveredWorldX = block.x();
+                        hoveredWorldY = block.y();
+                        hoveredWorldZ = block.z();
+                        hoveredBlockId = block.blockId();
+                    }
+                }
+                if (showSpawnerMarkers) {
+                    for (WorldExplorerSampler.Spawner spawner : detailSnapshot.spawners()) {
+                        double dx = spawner.x() - cameraX;
+                        double dz = spawner.z() - cameraZ;
+                        float rx = (float) (dx * cos - dz * sin);
+                        float rz = (float) (dx * sin + dz * cos);
+                        int sx = centerX + Math.round((rx - rz) * zoom);
+                        int sy = centerY + Math.round(((rx + rz) * 0.5f
+                                - Math.clamp(spawner.y() - 64, -96, 160) * 0.55f) * zoom);
+                        int marker = Math.max(4, Math.round(zoom * 0.45f));
+                        graphics.fill(sx - marker - 1, sy - marker - 1, sx + marker + 1, sy + marker + 1, 0xFF14091F);
+                        graphics.fill(sx - marker, sy - marker, sx + marker, sy + marker, 0xFFFF55D8);
+                        graphics.fill(sx - 1, sy - marker - 2, sx + 1, sy + marker + 2, 0xFFFFD6F5);
+                        double distance = Math.pow(graphics.mouseX() - sx, 2) + Math.pow(graphics.mouseY() - sy, 2);
+                        if (distance < Math.pow(marker + 3, 2)) {
+                            hoveredWorldX = spawner.x();
+                            hoveredWorldY = spawner.y();
+                            hoveredWorldZ = spawner.z();
+                            hoveredBlockId = "minecraft:spawner";
+                        }
+                    }
+                }
+            }
+        } else if (!liveDetailView) {
+            hoveredBlockId = "cached surface";
+        }
+
         // Seed-predicted Java slime chunks. This overlay is available only when
         // the integrated singleplayer server exposes the world seed.
         if (showSlimeChunks && "minecraft:overworld".equals(dim)) {
@@ -547,11 +668,11 @@ public class WorldMap3DScreen extends Screen {
         // Footer Info Bar
         graphics.fill(0, this.height - 22, this.width, this.height, 0xCC111622);
         String footer = String.format(
-                "%s | Cursor: %d, %d, %d  |  %s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
+                "%s | Cursor: %d, %d, %d  |  %s%s%s%s  |  Drag: Pan  |  Right-Drag: Rotate  |  Scroll: Zoom",
                 flatTopDown ? "Flat top-down" : "3D isometric",
                 hoveredWorldX, hoveredWorldY, hoveredWorldZ,
                 dimensionLabel(selectedDimension), showBiomeOverlay ? " | " + hoveredBiome : "",
-                heightSliceEnabled ? " | Y " + heightSliceY + " ±8" : ""
+                heightSliceEnabled ? " | Y " + heightSliceY : "", liveDetailView ? " | " + hoveredBlockId : ""
         );
         graphics.centeredText(this.font, footer, this.width / 2, this.height - 15, 0xFFD0D8E4);
 
@@ -578,7 +699,7 @@ public class WorldMap3DScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        zoom = Math.clamp(zoom + (float) scrollY * 0.45f, 1.2f, 9.0f);
+        zoom = Math.clamp(zoom + (float) scrollY * 0.65f, 0.5f, 18.0f);
         return true;
     }
 
