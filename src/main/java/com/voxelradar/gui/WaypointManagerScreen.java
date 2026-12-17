@@ -61,7 +61,7 @@ public class WaypointManagerScreen extends Screen {
                 int x = Integer.parseInt(xInput.getValue().trim());
                 int y = Integer.parseInt(yInput.getValue().trim());
                 int z = Integer.parseInt(zInput.getValue().trim());
-                String dim = mc.level.dimension().location().toString();
+                String dim = mc.level.dimension().identifier().toString();
                 int idx = waypointManager.getAllWaypoints().size() + 1;
                 waypointManager.addWaypoint(new Waypoint(name, x, y, z, WaypointManager.pickColor(idx), dim, true));
                 this.rebuildWidgets();
@@ -70,7 +70,7 @@ public class WaypointManagerScreen extends Screen {
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), btn -> {
             waypointManager.setTeleportCommandTemplate(tpCmdInput.getValue());
-            mc.setScreen(parent);
+            mc.gui.setScreenAndShow(parent);
         }).bounds(startX + 355, topY, 65, 20).build());
 
         // Waypoint List Rows
@@ -93,7 +93,7 @@ public class WaypointManagerScreen extends Screen {
                 if (mc.player != null) {
                     waypointManager.teleportTo(mc.player, wp.getX(), wp.getY(), wp.getZ());
                 }
-                mc.setScreen(null);
+                mc.gui.setScreenAndShow(null);
             }).bounds(startX + 271, currentRowY, 75, 20).build());
 
             // Delete Button
@@ -110,7 +110,7 @@ public class WaypointManagerScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, this.width, this.height, 0xDD0D1017);
         graphics.centeredText(this.font, this.title, this.width / 2, 10, 0xFFFFFFFF);
 
@@ -128,7 +128,7 @@ public class WaypointManagerScreen extends Screen {
         }
 
         graphics.text(this.font, "TP Command Format:", startX, this.height - 24, 0xFF9AA5B4);
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
     }
 
     @Override
