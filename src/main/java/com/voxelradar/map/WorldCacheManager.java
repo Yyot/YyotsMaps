@@ -196,6 +196,36 @@ public class WorldCacheManager {
         return col;
     }
 
+    /**
+     * Incrementally fills the explored map from already-loaded client chunks.
+     * The cursor is a row-major index over a bounded square; callers spread the
+     * work across ticks so opening the map never triggers a large synchronous scan.
+     *
+     * @return the next cursor, or zero when the scan window is complete
+     */
+    public int scanLoadedArea(ClientLevel level, int centerX, int centerZ,
+                              int radius, int cursor, int budget) {
+        int safeRadius = Math.clamp(radius, 16, 192);
+        int diameter = safeRadius * 2 + 1;
+        int total = diameter * diameter;
+        int start = Math.clamp(cursor, 0, total);
+        int end = Math.min(total, start + Math.clamp(budget, 1, 1024));
+        String dimension = level.dimension().identifier().toString();
+        Map<Long, CachedColumn> map = getDimensionMap(dimension);
+        for (int index = start; index < end; index++) {
+            int dx = index % diameter - safeRadius;
+            int dz = index / diameter - safeRadius;
+            if (dx * dx + dz * dz > safeRadius * safeRadius) continue;
+            int x = centerX + dx;
+            int z = centerZ + dz;
+            // Existing saved columns are already useful; avoid re-reading them
+            // every time the map is opened.
+            if (map.containsKey(packXZ(x, z))) continue;
+            sampleAndCacheColumn(level, x, z, level.getMaxY() - 1, false);
+        }
+        return end >= total ? 0 : end;
+    }
+
     /** Samples the nearest walkable cave floor within the configured vertical window. */
     private CachedColumn sampleCaveColumn(ClientLevel level, int x, int z, int playerY, int caveDepth,
                                            BlockPos.MutableBlockPos pos) {
