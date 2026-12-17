@@ -165,8 +165,14 @@ public final class AnvilRegionReader {
                             int sectionY = number(section.get("Y"), Integer.MIN_VALUE);
                             if (sectionY == Integer.MIN_VALUE) continue;
                             Object statesValue = section.get("block_states");
-                            if (!(statesValue instanceof Map<?, ?> states)) statesValue = section.get("BlockStates");
-                            if (!(statesValue instanceof Map<?, ?> states)) continue;
+                            Map<?, ?> states;
+                            if (statesValue instanceof Map<?, ?> modernStates) {
+                                states = modernStates;
+                            } else {
+                                statesValue = section.get("BlockStates");
+                                if (!(statesValue instanceof Map<?, ?> legacyStates)) continue;
+                                states = legacyStates;
+                            }
                             Object paletteValue = states.get("palette");
                             if (!(paletteValue instanceof List<?> palette) || palette.isEmpty()) continue;
                             List<String> names = new ArrayList<>(palette.size());
