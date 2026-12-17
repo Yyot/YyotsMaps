@@ -29,7 +29,7 @@ public final class SeedWorldInfo {
     public static Path ensureManualSeedFile() throws IOException {
         Path file = manualSeedFile();
         Files.createDirectories(file.getParent());
-        if (!Files.exists(file)) Files.writeString(file, "# Enter the numeric world seed on the next line, then save.\\n");
+        if (!Files.exists(file)) Files.writeString(file, "# Enter the numeric world seed on the next line, then save.\n");
         return file;
     }
 
