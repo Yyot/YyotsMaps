@@ -35,14 +35,14 @@ public final class SlimeClusterFinder {
             long seed, int centerChunkX, int centerChunkZ, int radiusChunks, int maxResults, Path catalogFile) {
         return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
             List<Cluster> results = findPatterns(seed, centerChunkX, centerChunkZ, radiusChunks, maxResults);
-            StringBuilder output = new StringBuilder("originChunkX,originChunkZ,centerBlockX,centerBlockZ,slimeCount,pattern\\n");
+            StringBuilder output = new StringBuilder("originChunkX,originChunkZ,centerBlockX,centerBlockZ,slimeCount,undefined");
             for (Cluster cluster : results) {
                 output.append(cluster.originChunkX()).append(',')
                         .append(cluster.originChunkZ()).append(',')
                         .append(cluster.centerBlockX()).append(',')
                         .append(cluster.centerBlockZ()).append(',')
                         .append(cluster.slimeCount()).append(',')
-                        .append(Long.toUnsignedString(cluster.pattern(), 16)).append('\\n');
+                        .append(Long.toUnsignedString(cluster.pattern(), 16)).append('\n');
             }
             try {
                 Files.createDirectories(catalogFile.getParent());
