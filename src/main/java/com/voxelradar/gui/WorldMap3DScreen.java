@@ -314,7 +314,7 @@ public class WorldMap3DScreen extends Screen {
                                 for (var block : preview.blocks()) {
                                     String path = block.blockId().substring(block.blockId().indexOf(':') + 1);
                                     display.add(new WorldExplorerSampler.BlockColumn(block.x(), block.y(), block.z(),
-                                            block.color(), block.blockId(), path.contains("leaves"),
+                                            block.color(), block.blockId(), block.stateKey(), path.contains("leaves"),
                                             path.contains("log") || path.contains("stem"), path.contains("water")));
                                 }
                                 var snapshot = new WorldExplorerSampler.Snapshot(display, List.of(),
