@@ -427,8 +427,8 @@ public class WorldMap3DScreen extends Screen {
                     if (columns.isEmpty()) continue;
                     long revision = cacheManager.getRegionRevision(dim, rx, rz);
                     var texture = MapRegionTextureCache.getTexture(dim, rx, rz, revision, showBiomeOverlay, columns);
-                    int x0 = centerX + Math.round((rx * 256.0 - cameraX) * zoom);
-                    int y0 = centerY + Math.round((rz * 256.0 - cameraZ) * zoom);
+                    int x0 = centerX + (int) Math.round((rx * 256.0 - cameraX) * zoom);
+                    int y0 = centerY + (int) Math.round((rz * 256.0 - cameraZ) * zoom);
                     int x1 = x0 + Math.round(256 * zoom);
                     int y1 = y0 + Math.round(256 * zoom);
                     int clipX0 = Math.max(190, x0), clipY0 = Math.max(34, y0);
