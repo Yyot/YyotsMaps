@@ -93,7 +93,7 @@ public class VoxelRadarClient implements ClientModInitializer {
 
             // Keybind handlers
             while (keyWorldMap.consumeClick()) {
-                client.gui.setScreenAndShow(new WorldMap3DScreen(CACHE_MANAGER, WAYPOINT_MANAGER));
+                client.setScreenAndShow(new WorldMap3DScreen(CACHE_MANAGER, WAYPOINT_MANAGER));
             }
             while (keyQuickWaypoint.consumeClick()) {
                 String dim = client.level.dimension().identifier().toString();
