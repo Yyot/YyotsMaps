@@ -84,6 +84,18 @@ public final class WorldExplorerMeshTextureCache {
         return rasterize(mesh, rotationDeg);
     }
 
+    public static int[] rasterizePixels(WorldExplorerMeshCache.Mesh mesh, int rotationDeg,
+                                        java.util.Map<String, BakedBlockModelRasterizer.ModelShape> shapes) {
+        if (mesh.lod() == 1 && shapes != null && !shapes.isEmpty()) {
+            return BakedBlockModelRasterizer.rasterize(mesh, rotationDeg, shapes);
+        }
+        return rasterize(mesh, rotationDeg);
+    }
+
+    public static int[] rasterizeCubePixels(WorldExplorerMeshCache.Mesh mesh, int rotationDeg) {
+        return rasterize(mesh, rotationDeg);
+    }
+
     private static int[] rasterize(WorldExplorerMeshCache.Mesh mesh, int rotationDeg) {
         int[] pixels = new int[SIZE * SIZE];
         double angle = Math.toRadians(rotationDeg);
