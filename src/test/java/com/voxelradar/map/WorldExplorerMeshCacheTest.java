@@ -26,6 +26,21 @@ class WorldExplorerMeshCacheTest {
     }
 
     @Test
+    void retainsAllLodTiersForTheSameSection() {
+        var key = new WorldExplorerMeshCache.SectionKey("minecraft:overworld", 1, 2, 3);
+        var blocks = List.of(new WorldExplorerMeshCache.Block(0, 0, 0,
+                0xFFFFFFFF, "minecraft:stone", true));
+        WorldExplorerMeshCache.clear();
+        var far = WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 8);
+        var mid = WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 4);
+        var near = WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 1);
+        assertSame(far, WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 8));
+        assertSame(mid, WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 4));
+        assertSame(near, WorldExplorerMeshCache.getOrBuild(key, 7, blocks, 1));
+        assertEquals(3, WorldExplorerMeshCache.cachedSectionCount());
+    }
+
+    @Test
     void cachesBySectionRevisionAndLod() {
         var key = new WorldExplorerMeshCache.SectionKey("minecraft:overworld", 0, 0, 0);
         var blocks = List.of(new WorldExplorerMeshCache.Block(0, 0, 0, 0xFFFFFFFF, "minecraft:stone", true));
