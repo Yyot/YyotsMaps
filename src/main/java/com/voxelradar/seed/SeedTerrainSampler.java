@@ -181,7 +181,7 @@ public final class SeedTerrainSampler {
                 for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
                     for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
                         ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
-                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                        ProtoChunk proto = chunks.get(ChunkPos.pack(chunkX, chunkZ));
                         for (var setHolder : structureState.possibleStructureSets()) {
                             var set = setHolder.value();
                             if (!set.placement().isStructureChunk(structureState, chunkX, chunkZ)
@@ -224,7 +224,7 @@ public final class SeedTerrainSampler {
                 // springs, geodes, etc.) against our detached WorldGenLevel.
                 for (int chunkX = buildMinX; chunkX <= buildMaxX; chunkX++) {
                     for (int chunkZ = buildMinZ; chunkZ <= buildMaxZ; chunkZ++) {
-                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                        ProtoChunk proto = chunks.get(ChunkPos.pack(chunkX, chunkZ));
                         try {
                             generator.applyBiomeDecoration(previewWorld, proto, EmptyStructureManager.INSTANCE);
                             decoratedChunks++;
@@ -238,7 +238,7 @@ public final class SeedTerrainSampler {
                 for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
                     for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
                         ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
-                        ProtoChunk proto = chunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                        ProtoChunk proto = chunks.get(ChunkPos.pack(chunkX, chunkZ));
                         int chunkMinX = chunkPos.getMinBlockX();
                         int chunkMinZ = chunkPos.getMinBlockZ();
                         int fromX = Math.max(centerX - safeRadius, chunkMinX);
