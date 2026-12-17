@@ -31,7 +31,7 @@ public final class AnvilRegionReader {
         if (!Files.isDirectory(directory)) throw new IOException("Region directory does not exist: " + directory);
         List<SurfaceColumn> result = new ArrayList<>();
         try (var files = Files.list(directory)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().matches("r.-?\\d+.-?\\d+\\.mca")).toList()) {
+            for (Path file : files.filter(p -> p.getFileName().toString().matches("r\\.(-?\\d+)\\.(-?\\d+)\\.mca")).toList()) {
                 result.addAll(readRegion(file, minY));
             }
         }
@@ -40,7 +40,7 @@ public final class AnvilRegionReader {
 
     public static List<SurfaceColumn> readRegion(Path file, int minY) throws IOException {
         String name = file.getFileName().toString();
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r.(-?\\d+).(-?\\d+)\\.mca").matcher(name);
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca").matcher(name);
         if (!matcher.matches()) throw new IOException("Not an Anvil region filename: " + name);
         int regionX = Integer.parseInt(matcher.group(1));
         int regionZ = Integer.parseInt(matcher.group(2));
