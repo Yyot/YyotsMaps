@@ -76,7 +76,7 @@ public class WorldCacheManager {
     }
 
     public CachedColumn sampleAndCacheColumn(ClientLevel level, int worldX, int worldZ, int playerY, boolean caveSlice) {
-        String dimKey = level.dimension().location().toString();
+        String dimKey = level.dimension().identifier().toString();
         Map<Long, CachedColumn> map = getDimensionMap(dimKey);
         long key = packXZ(worldX, worldZ);
 
@@ -84,7 +84,7 @@ public class WorldCacheManager {
             return map.get(key);
         }
 
-        BlockPos.Mutable pos = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int sampleY;
 
         if (caveSlice) {
@@ -116,7 +116,7 @@ public class WorldCacheManager {
         return col;
     }
 
-    private int findCaveFloorY(ClientLevel level, int x, int startY, int z, BlockPos.Mutable pos) {
+    private int findCaveFloorY(ClientLevel level, int x, int startY, int z, BlockPos.MutableBlockPos pos) {
         int minY = Math.max(level.getMinY(), startY - 16);
         int maxY = Math.min(level.getMaxY() - 1, startY + 12);
 
