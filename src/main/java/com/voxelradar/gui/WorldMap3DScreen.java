@@ -156,10 +156,16 @@ public class WorldMap3DScreen extends Screen {
                 if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Slime chunks are an Overworld-only overlay."));
                 return;
             }
-            OptionalLong seed = SeedWorldInfo.getIntegratedWorldSeed();
+            OptionalLong seed = SeedWorldInfo.getWorldSeed();
             if (seed.isEmpty()) {
-                if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
-                        "§e[VoxelRadar] Seed prediction is available in singleplayer worlds only."));
+                try {
+                    var seedFile = SeedWorldInfo.ensureManualSeedFile();
+                    mc.keyboardHandler.setClipboard(seedFile.toAbsolutePath().toString());
+                    if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(
+                            "§e[VoxelRadar] No automatic seed found. Seed-file path copied to clipboard: " + seedFile.getFileName()));
+                } catch (Exception ex) {
+                    if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Could not create manual seed file."));
+                }
                 return;
             }
             showSlimeChunks = !showSlimeChunks;
