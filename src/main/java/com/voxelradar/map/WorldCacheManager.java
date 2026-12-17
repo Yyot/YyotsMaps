@@ -171,7 +171,8 @@ public class WorldCacheManager {
      */
     public synchronized int importLocalAnvilSave(String dimensionKey, Path regionDirectory) throws IOException {
         int minY = "minecraft:overworld".equals(dimensionKey) ? -64 : 0;
-        var columns = AnvilRegionReader.readRegionDirectory(regionDirectory, minY);
+        int heightmapBits = "minecraft:the_nether".equals(dimensionKey) ? 8 : 9;
+        var columns = AnvilRegionReader.readRegionDirectory(regionDirectory, minY, heightmapBits);
         Map<Long, CachedColumn> target = getDimensionMap(dimensionKey);
         int imported = 0;
         for (AnvilRegionReader.SurfaceColumn column : columns) {
