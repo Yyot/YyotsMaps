@@ -235,17 +235,27 @@ public class WorldCacheManager {
 
     /** Retrieves only nearby region buckets rather than scanning every cached column in the world. */
     public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ, int maxX, int maxZ) {
+        return getColumnsInBounds(dimensionKey, minX, minZ, maxX, maxZ, 1);
+    }
+
+    /** Adaptive detail level for the isometric view; flat mode uses full-resolution GPU tiles. */
+    public Collection<CachedColumn> getColumnsInBounds(String dimensionKey, int minX, int minZ,
+                                                        int maxX, int maxZ, int stride) {
         getDimensionMap(dimensionKey);
         Map<Long, Map<Long, CachedColumn>> regions = regionIndex.getOrDefault(dimensionKey, Map.of());
         List<CachedColumn> result = new ArrayList<>();
         int minRegionX = regionCoordinate(minX), maxRegionX = regionCoordinate(maxX);
         int minRegionZ = regionCoordinate(minZ), maxRegionZ = regionCoordinate(maxZ);
+        int sampleStep = Math.max(1, stride);
         for (int rx = minRegionX; rx <= maxRegionX; rx++) {
             for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
                 Map<Long, CachedColumn> bucket = regions.get(packXZ(rx, rz));
                 if (bucket == null) continue;
                 for (CachedColumn column : bucket.values()) {
-                    if (column.worldX() >= minX && column.worldX() <= maxX && column.worldZ() >= minZ && column.worldZ() <= maxZ) result.add(column);
+                    if (column.worldX() >= minX && column.worldX() <= maxX
+                            && column.worldZ() >= minZ && column.worldZ() <= maxZ
+                            && Math.floorMod(column.worldX(), sampleStep) == 0
+                            && Math.floorMod(column.worldZ(), sampleStep) == 0) result.add(column);
                 }
             }
         }
