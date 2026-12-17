@@ -242,29 +242,39 @@ public class WorldMap3DScreen extends Screen {
                 try {
                     var seedFile = SeedWorldInfo.ensureManualSeedFile();
                     mc.keyboardHandler.setClipboard(seedFile.toAbsolutePath().toString());
-                    mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Add the numeric seed to config/voxelradar3d/manual-seed.txt, then retry."));
+                    mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] Enter the numeric seed in " + seedFile));
                 } catch (Exception ex) {
-                    mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Could not create manual seed file."));
+                    mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Could not create this world's seed file."));
                 }
                 return;
             }
             int chunkX = Math.floorDiv(mc.player.getBlockX(), 16);
             int chunkZ = Math.floorDiv(mc.player.getBlockZ(), 16);
-            List<SlimeClusterFinder.Cluster> clusters =
-                    SlimeClusterFinder.findPatterns(seed.getAsLong(), chunkX, chunkZ, 48, 5);
-            if (clusters.isEmpty()) {
-                mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No slime chunks found in the search window."));
-                return;
-            }
-            SlimeClusterFinder.Cluster best = clusters.get(0);
-            StringBuilder pattern = new StringBuilder();
-            for (int z = 0; z < 5; z++) {
-                if (z > 0) pattern.append("/");
-                for (int x = 0; x < 5; x++) pattern.append(best.isSlimeAt(x, z) ? "#" : ".");
-            }
-            mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Best 5x5 pattern: " + best.slimeCount()
-                    + "/25 slime chunks | center " + best.centerBlockX() + ", " + best.centerBlockZ()
-                    + " | " + pattern));
+            long worldSeed = seed.getAsLong();
+            var catalog = SeedWorldInfo.slimeCatalogFile(worldSeed);
+            mc.player.sendOverlayMessage(Component.literal("§b[VoxelRadar] Searching a 513×513 chunk-origin area in the background..."));
+            SlimeClusterFinder.searchAndSave(worldSeed, chunkX, chunkZ, 256, 256, catalog)
+                    .whenComplete((clusters, error) -> mc.execute(() -> {
+                        if (mc.player == null) return;
+                        if (error != null) {
+                            mc.player.sendOverlayMessage(Component.literal("§c[VoxelRadar] Slime search failed: " + error.getMessage()));
+                            return;
+                        }
+                        if (clusters.isEmpty()) {
+                            mc.player.sendOverlayMessage(Component.literal("§e[VoxelRadar] No slime patterns found in this search area."));
+                            return;
+                        }
+                        SlimeClusterFinder.Cluster best = clusters.get(0);
+                        StringBuilder pattern = new StringBuilder();
+                        for (int z = 0; z < 5; z++) {
+                            if (z > 0) pattern.append("/");
+                            for (int x = 0; x < 5; x++) pattern.append(best.isSlimeAt(x, z) ? "#" : ".");
+                        }
+                        mc.player.sendOverlayMessage(Component.literal("§a[VoxelRadar] Saved " + clusters.size()
+                                + " unique patterns. Best: " + best.slimeCount() + "/25 at "
+                                + best.centerBlockX() + ", " + best.centerBlockZ() + " | " + pattern));
+                        mc.player.sendOverlayMessage(Component.literal("§7Catalog: " + catalog.getFileName()));
+                    }));
         }).bounds(12, 112, 166, 20).build());
         }
 
